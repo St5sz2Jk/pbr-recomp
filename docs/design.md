@@ -4,7 +4,7 @@
 3. **Files keep their layout in memory.** Structures that lie over file data have 4-byte pointers (`FILE_PTR`, `LowPtr`, `FileCallback` in the decomp's `include/pc/file_data.hpp`), which works because of 2. The first version rebuilt every structure with 8-byte pointers; that needed new memory for each file and broke code that looks at a file as bytes.
 4. **Byte order is handled only in the converters**, not all over the game code. `pbr_convertFile` in `src/game/file_convert.cpp` turns each file in place, once, after it was unpacked. Exceptions: scripts stay as they are and are read with `getU16()` and the like; texture pixels and display lists, which Aurora reads as they are.
 5. **Game fixes go to the decomp first** if they are true for the Wii as well (names, types). PC-only changes are patches here.
-6. **Mods** replace files of the disc (`src/pc/disc.cpp`); nothing in them is run.
+6. **Mods** replace files of the disc (`src/pc/disc.cpp`), and may bring program code (`src/pc/mod_code.cpp`), see `docs/mods.md`.
 
 7. **Threads are fibers on one real thread** (`src/game/os_threads.cpp`), scheduled by the game's priorities. The Wii has one core, and the game relies on it: two threads never run at once.
 8. **Interrupts happen at fixed points**: when the game turns interrupts on, waits, or idles. With `SHOT` set, time follows the frames, so each run gives the same picture.

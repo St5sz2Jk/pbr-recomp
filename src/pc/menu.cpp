@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "mod_code.h"
 #include "input.h"
 #include "mods.h"
 #include "platform.h"
@@ -80,7 +81,8 @@ void mods_page(float height) {
       ImGui::BeginDisabled(i + 1 == (int)list.size()); if (ImGui::ArrowButton("down", ImGuiDir_Down)) { from = i; to = i + 1; } ImGui::EndDisabled();
       std::string line = m.version.empty() ? "" : "Version " + m.version;
       if (!m.author.empty()) line += (line.empty() ? "By " : " by ") + m.author;
-      line += (line.empty() ? "" : ". ") + (m.files ? std::to_string(m.files) + (m.files == 1 ? " file" : " files") : std::string("No \"files\" folder: this mod changes nothing"));
+      line += (line.empty() ? "" : ". ") + (m.files ? std::to_string(m.files) + (m.files == 1 ? " file" : " files") : m.code ? std::string() : std::string("No \"files\" folder: this mod changes nothing"));
+      if (m.code) line += std::string(m.files ? ", " : "") + (line.empty() || line.ends_with(". ") ? "Contains program code" : "contains program code");
       if (!m.about.empty()) line += ". " + m.about;
       ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); ImGui::TextWrapped("%s", line.c_str()); ImGui::PopStyleColor();
       ImGui::PopID();
@@ -189,6 +191,7 @@ bool menu_draw() {
   ImGui::TextDisabled("The music keeps its normal speed.");
   ImGui::EndTabItem();
   }
+  mod_code_pages(height);
   if (ImGui::BeginTabItem("Mods")) { mods_page(height); ImGui::EndTabItem(); }
   if (ImGui::BeginTabItem("Controls")) { controls(height); ImGui::EndTabItem(); }
   ImGui::EndTabBar();

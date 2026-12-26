@@ -74,7 +74,7 @@ void bind() {
 // Tests: KEYS="1900:A 2100:DOWN+A 2300:@320,240 2400:@-" presses buttons for 4 frames from the given frame, or moves the
 // pointer (on a screen of 640x480) and takes it away
 constexpr u32 kMenuKey = 1 << 30, kEscapeKey = 1 << 29, kTabKey = 1 << 28; // F1 and Escape, only with REAL_KEYS
-struct Step { int frame; u32 buttons; bool move, valid; float x, y; };
+struct Step { int frame; u32 buttons; bool move, valid; float x, y; std::string text = {}; };
 std::vector<Step> read_script() {
   static const struct { const char* name; u32 bit; } names[] = {{"A", WPAD_BUTTON_A}, {"B", WPAD_BUTTON_B}, {"1", WPAD_BUTTON_1}, {"2", WPAD_BUTTON_2}, {"PLUS", WPAD_BUTTON_PLUS},
     {"MINUS", WPAD_BUTTON_MINUS}, {"UP", WPAD_BUTTON_UP}, {"DOWN", WPAD_BUTTON_DOWN}, {"LEFT", WPAD_BUTTON_LEFT}, {"RIGHT", WPAD_BUTTON_RIGHT}, {"HOME", WPAD_BUTTON_HOME}, {"MENU", kMenuKey}, {"TAB", kTabKey}, {"ESC", kEscapeKey}};
@@ -86,6 +86,7 @@ std::vector<Step> read_script() {
     s.frame = strtol(p, &p, 10);
     if (*p++ != ':') { fprintf(stderr, "KEYS: expected FRAME:BUTTON\n"); exit(2); }
     if (*p == '@') { s.move = true; s.valid = sscanf(p + 1, "%f,%f", &s.x, &s.y) == 2; }
+    else if (*p == '=') s.text = p + 1; // only with REAL_KEYS: typed into a field of the menu
     else for (std::string rest = p; !rest.empty();) {
       const auto plus = rest.find('+');
       const std::string name = rest.substr(0, plus);
@@ -146,6 +147,10 @@ void push_keys() {
     SDL_Event e{};
     if (s.move && now == s.frame) { e.type = SDL_EVENT_MOUSE_MOTION; e.motion.timestamp = SDL_GetTicksNS(); e.motion.windowID = window; e.motion.x = s.x; e.motion.y = s.y; if (getenv("SCREEN_640") && window) { int w, h; SDL_GetWindowSize(SDL_GetWindowFromID(window), &w, &h); e.motion.x *= w / 640.f; e.motion.y *= h / 480.f; } SDL_PushEvent(&e); }
     if (s.move || (now != s.frame && now != s.frame + length)) continue;
+    if (!s.text.empty() && now == s.frame) {
+      if (!SDL_TextInputActive(SDL_GetWindowFromID(window))) printf("KEYS: no field takes text now\n");
+      else { SDL_Event t{}; t.type = SDL_EVENT_TEXT_INPUT; t.text.timestamp = SDL_GetTicksNS(); t.text.windowID = window; t.text.text = s.text.c_str(); SDL_PushEvent(&t); }
+    }
     static const bool clicks = atoi(getenv("REAL_KEYS")) == 2;
     for (auto& k : keys) if (s.buttons & k.bit) {
       if (clicks && (k.bit == WPAD_BUTTON_A || k.bit == WPAD_BUTTON_B)) {

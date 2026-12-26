@@ -1,6 +1,7 @@
 // PC side (built with Aurora's headers): window, main loop, screenshot, and system calls that Aurora does not have yet.
 #include "low_memory.h"
 #include "menu.h"
+#include "mod_code.h"
 #include "input.h"
 #include "platform.h"
 #include "settings.h"
@@ -156,6 +157,7 @@ static void run() {
   if (sShot) { c.surface.type = AURORA_SURFACE_HEADLESS; c.surface.width = 640; c.surface.height = 480; }
   else c.imGuiInitCallback = &menu_init;
   aurora_initialize(argc, argv, &c);
+  mod_code_start();
   if (sShot || settings().resolution) VISetFrameBufferScale(settings().resolution);
   if (!sShot) VISetWindowTitle("Pok\u00e9mon Battle Revolution PC");
   AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT); // keeps the shape; bars fill the rest of the window

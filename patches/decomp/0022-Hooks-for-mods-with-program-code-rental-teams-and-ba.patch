@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 17:49:07 -0500
+Subject: [PATCH] Hooks for mods with program code: rental teams and battle
+ passes
+
+---
+ src/.unsorted/800E4234.cpp | 54 ++++++++++++++++++++++++++++++++++++++
+ src/.unsorted/800E96C4.cpp |  5 ++++
+ src/.unsorted/8015D390.cpp | 14 ++++++++++
+ src/.unsorted/80177C24.cpp |  9 +++++++
+ 4 files changed, 82 insertions(+)
+
+diff --git a/src/.unsorted/800E4234.cpp b/src/.unsorted/800E4234.cpp
+index ac3078c5..db44f1b3 100644
+--- a/src/.unsorted/800E4234.cpp
++++ b/src/.unsorted/800E4234.cpp
+@@ -14,6 +14,7 @@
+ #include ".unsorted/80158E50.hpp"
+ #include ".unsorted/8015D390.hpp"
+ #include ".unsorted/80162784.hpp"
++#include ".unsorted/80177C24.hpp"
+ #include ".unsorted/8017E954.hpp"
+ #include ".unsorted/80226364.hpp"
+ #include ".unsorted/80249D38.hpp"
+@@ -89,6 +90,55 @@ void fn_800E4320() {
+     lbl_8047D604._d8._10[2] = lbl_8047D604._d8._10[3] = 347.f;
+ }
+ 
++#ifdef PBR_PC
++int pbr_rentalTeamChanged(int pass); // mod_hooks.cpp of the port
++void pbr_passes(int kind, Unk80058EA0 *records, int saveSlot);
++
++// The Pokemon of the rental passes are kept in the save. If they are not those of the files any more, because a mod was
++// turned on or off or changed a team, the passes get those of the files.
++static void pbr_checkRentalPasses(Unk8015F6E0 *save) {
++    Unk8011C974 *settings = fn_8011C974();
++    if (settings == NULL || !GSfsys::loadFsys(0xC8)) {
++        return;
++    }
++    Unk80058EA0 *kept = new Unk80058EA0[2];
++    kept[0] = settings->_4984[0];
++    kept[1] = settings->_4984[1];
++    Battle *battle = new Battle;
++    for (s32 i = 0; i < 6; i++) {
++        Unk80058EA0 *pass = &save->_134d8[RECORD_GROUP_1 + i];
++        battle->fn_8017AB4C(i + 0x27, 2, 2, 0, 0, settings);
++        if (BoxPokemon_GetValue(pass->_1fc[0].boxMon(), MON_DATA_SPECIES, NULL) == SPECIES_NONE) {
++            continue;
++        }
++        BOOL isSame = TRUE;
++        for (s32 j = 0; j < MAX_PARTY_SIZE; j++) {
++            static const u32 values[] = {MON_DATA_SPECIES, MON_DATA_MOVE1, MON_DATA_MOVE2, MON_DATA_MOVE3, MON_DATA_MOVE4,
++                                         MON_DATA_HELD_ITEM, MON_DATA_ABILITY, MON_DATA_FORM, MON_DATA_LEVEL,
++                                         MON_DATA_HP_EV, MON_DATA_ATK_EV, MON_DATA_DEF_EV, MON_DATA_SPEED_EV,
++                                         MON_DATA_SPATK_EV, MON_DATA_SPDEF_EV, MON_DATA_HP_IV, MON_DATA_ATK_IV,
++                                         MON_DATA_DEF_IV, MON_DATA_SPEED_IV, MON_DATA_SPATK_IV, MON_DATA_SPDEF_IV};
++            BoxPokemon *kept = pass->_1fc[j].boxMon();
++            BoxPokemon *now = settings->_4984[0]._1fc[j].boxMon();
++            for (u32 k = 0; k < ARRAY_LENGTH(values); k++) {
++                isSame &= BoxPokemon_GetValue(kept, values[k], NULL) == BoxPokemon_GetValue(now, values[k], NULL);
++            }
++        }
++        // The rest of a team that a mod has made, such as natures, always counts
++        isSame &= !pbr_rentalTeamChanged(i);
++        if (!isSame) {
++            memcpy(pass->_1fc, settings->_4984[0]._1fc, sizeof(pass->_1fc));
++        }
++    }
++    delete battle;
++    settings->_4984[0] = kept[0];
++    settings->_4984[1] = kept[1];
++    delete[] kept;
++    GScache::freeFsysCacheEntries(0xC8);
++    GSfsys::fn_80249890(0xC8);
++}
++#endif
++
+ // TODO Points lbl_8047D604 to the records and the rows of bits of the save. When the save does not exist yet, it also
+ // sets the first bits, then the records 0 to 2.
+ void fn_800E43D0() {
+@@ -107,6 +157,10 @@ void fn_800E43D0() {
+         lbl_8047D604._44[i] = NULL;
+     }
+     if (save->_0_31) {
++#ifdef PBR_PC
++        pbr_checkRentalPasses(save);
++        pbr_passes(0, save->_134d8, fn_8015F748());
++#endif
+         return;
+     }
+     for (u32 i = 0; i < 0xC0; i++) {
+diff --git a/src/.unsorted/800E96C4.cpp b/src/.unsorted/800E96C4.cpp
+index c50e6bbf..b999e4dd 100644
+--- a/src/.unsorted/800E96C4.cpp
++++ b/src/.unsorted/800E96C4.cpp
+@@ -4157,6 +4157,11 @@ void fn_800F6A4C(u8 teamIndex, Unk80058EA0 *) {
+         if (!member->_8a_7) {
+             continue;
+         }
++#ifdef PBR_PC
++        if (member->_8a_3_0 == 9) { // made by a mod: it is in no box
++            continue;
++        }
++#endif
+         // First the place where the Pokemon was. A Nincada may have become two Pokemon.
+         if (BoxPokemon_GetValue(member->boxMon(), MON_DATA_SPECIES, NULL) == SPECIES_NINCADA) {
+             if (member->_88 == 0 && member->_89 >= 0) {
+diff --git a/src/.unsorted/8015D390.cpp b/src/.unsorted/8015D390.cpp
+index 98aee9ba..0b17690f 100644
+--- a/src/.unsorted/8015D390.cpp
++++ b/src/.unsorted/8015D390.cpp
+@@ -231,6 +231,10 @@ static void fn_80160CC0(s32 result, NANDCommandBlock *block);
+ static void fn_801610A4(s32 channel, s32 result);
+ static void fn_801610F4(s32 channel, s32 result);
+ 
++#ifdef PBR_PC
++void pbr_passes(int kind, Unk80058EA0 *records, int saveSlot); // mod_hooks.cpp of the port
++#endif
++
+ // Advances the random seed and returns its high half.
+ inline u16 randomNumber() {
+     u32 *seed = GSmath::getRandSeed();
+@@ -1011,6 +1015,11 @@ BOOL fn_8015E784() {
+                 GSmem::allocFromHeapAligned(gUnkHeap2, sizeof(Unk8015F670) + sizeof(Unk8015F670_000), 0x40));
+             memset(lbl_8063F000, 0, sizeof(Unk8015F670) + sizeof(Unk8015F670_000));
+             *lbl_8063F000 = *lbl_80488300._00;
++#ifdef PBR_PC
++            for (s32 i = 0; i < 4; i++) {
++                pbr_passes(1, lbl_8063F000->_000380[i]._00000._134d8, i);
++            }
++#endif
+             fn_8015F7DC(lbl_8063F000);
+             lbl_8063F010 = SAVE_CREATE_WRITE_DATA;
+             break;
+@@ -1143,6 +1152,11 @@ BOOL fn_8015E784() {
+                 static_cast<Unk8015F670 *>(GSmem::allocFromHeapAligned(gUnkHeap2, sizeof(Unk8015F670), 0x40));
+             memset(lbl_8063F000, 0, sizeof(Unk8015F670));
+             *lbl_8063F000 = *lbl_80488300._00;
++#ifdef PBR_PC
++            for (s32 i = 0; i < 4; i++) {
++                pbr_passes(1, lbl_8063F000->_000380[i]._00000._134d8, i);
++            }
++#endif
+             lbl_8063F010 = SAVE_UPDATE_ENCODE_DATA;
+             break;
+         case SAVE_UPDATE_ENCODE_DATA:
+diff --git a/src/.unsorted/80177C24.cpp b/src/.unsorted/80177C24.cpp
+index 5f3d8015..25b9bdb2 100644
+--- a/src/.unsorted/80177C24.cpp
++++ b/src/.unsorted/80177C24.cpp
+@@ -1155,6 +1155,10 @@ BOOL Battle::fn_8017A330(s32 coloId, TrainerDeckTeam *team, Unk80177C24 *arg2) {
+     return TRUE;
+ }
+ 
++#ifdef PBR_PC
++void pbr_rentalTeam(int pass, Unk80058EA0_1FC *team); // mod_hooks.cpp of the port
++#endif
++
+ // TODO Makes a team that is the entries from the start of its range on.
+ BOOL Battle::fn_8017A754(s32 coloId, TrainerDeckTeam *team, Unk80177C24 *arg2) {
+     PokemonDeck *pokeDeck = (PokemonDeck *)GScache::getCachedFile(TRAINER_DECK_FSYS, fn_8017831C(coloId));
+@@ -1177,6 +1181,11 @@ BOOL Battle::fn_8017A754(s32 coloId, TrainerDeckTeam *team, Unk80177C24 *arg2) {
+         mon = arg2->_48[i];
+         clearPokemon(mon);
+     }
++#ifdef PBR_PC
++    if (coloId >= 0x27 && coloId < 0x2D && arg2->_2C != NULL) {
++        pbr_rentalTeam(coloId - 0x27, arg2->_2C->_1fc);
++    }
++#endif
+     if (_71) {
+         PokemonDeckEntry *rentals[MAX_PARTY_SIZE];
+         fn_8017A028(pokeDeck, entries, rentals, MAX_PARTY_SIZE, 0x54, 0x18C);
