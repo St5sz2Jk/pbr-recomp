@@ -23,6 +23,8 @@ float pc_wide(void);                                   // how much wider than 4:
 int pc_text_scale(void);                               // size of the picture compared with the Wii's, rounded up
 void pc_draw_glyph(const unsigned char* pixels, unsigned code, int scale, int fontHeight, unsigned char* out); // see glyphs.cpp
 int pc_draw_letter(unsigned code, const float box[4], float stroke, int side, unsigned char* out);
+const char* pc_label_word(const unsigned char* data, int size);  // the word on a label of a type or condition, or 0
+int pc_draw_label(const unsigned char* data, int w, int h, const char* word, int scale, unsigned char* out);
 void* pc_low_memory(unsigned size);                    // below 2 GB, zeroed, never freed; NULL if there is no room
 // Shows the picture and starts the next one
 void pc_frame(void);

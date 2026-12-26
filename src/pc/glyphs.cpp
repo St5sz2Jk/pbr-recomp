@@ -245,3 +245,127 @@ int pc_draw_letter(unsigned code, const float box[4], float stroke, int side, un
   }
   return 1;
 }
+
+// The labels of types and conditions are small pictures of a button with a word. These are the words, by a checksum of the
+// picture, so that those that a mod has changed stay as they are.
+static const struct { unsigned sum; char word[12]; } kLabels[] = {
+  {0x97e4711a, "BRN"}, {0x5731b8fe, "FNT"}, {0x2a7aa42b, "FRZ"}, {0xccb1e884, "PAR"}, {0x1a11cea0, "PSN"}, {0x5b482727, "SLP"},
+  {0x8b5d31da, "BUG"}, {0x04e42528, "DRAGON"}, {0x6c209417, "ELECTR"}, {0x0e58a958, "DARK"}, {0xf121a2eb, "FIGHT"}, {0x6573e656, "FIRE"},
+  {0xb7bdad76, "FLYING"}, {0x3e8f547f, "GHOST"}, {0x78348195, "GRASS"}, {0x88edc095, "GROUND"}, {0x35001f02, "?\??"}, {0x5692881d, "ICE"},
+  {0x5c30bb2b, "NORMAL"}, {0x3968ffce, "POISON"}, {0x262c3fd9, "PSYCHC"}, {0x42b1319b, "ROCK"}, {0xe042b306, "STEEL"}, {0x2c3bcaf4, "WATER"},
+  {0x3665a3b1, "BRU"}, {0x953bd4f7, "KO"}, {0x4e84fb67, "GEL"}, {0x34edea51, "PAR"}, {0xcfa2e9ef, "PSN"}, {0x0551a383, "SOM"},
+  {0xa2bd9b7c, "INSECTE"}, {0x59b27910, "DRAGON"}, {0xf21d666a, "ELECTRIK"}, {0xc8f9b637, "TENEBRES"}, {0xa2cd50c7, "COMBAT"}, {0x7044f3d3, "FEU"},
+  {0x7d6af13f, "VOL"}, {0x231378ae, "SPECTRE"}, {0x8bf22a7d, "PLANTE"}, {0x397b9819, "SOL"}, {0x3a46f91c, "?\??"}, {0x7248d899, "GLACE"},
+  {0x74850869, "NORMAL"}, {0x85bd2f3e, "POISON"}, {0x0af48c05, "PSY"}, {0x52d186da, "ROCHE"}, {0x3b25db96, "ACIER"}, {0x14ca29d7, "EAU"},
+  {0x422fcfca, "BRT"}, {0x5750a38d, "BSG"}, {0x77d21541, "GFR"}, {0xed621dd8, "GIF"}, {0x835b21db, "SLF"}, {0xb9b2e703, "K\304FER"},
+  {0x00f1b2de, "DRACHEN"}, {0x7b1448ed, "ELEKTRO"}, {0xc7903d57, "UNLICHT"}, {0x485d455a, "KAMPF"}, {0xde9f0293, "FEUER"}, {0x9897e541, "FLUG"},
+  {0x76a136b2, "GEIST"}, {0x9571c173, "PFLANZE"}, {0x56d94bd5, "BODEN"}, {0x6b5adb0b, "?\??"}, {0x3322f526, "EIS"}, {0x6ca48e03, "NORMAL"},
+  {0xe33a4eda, "GIFT"}, {0x85f7593b, "PSYCHO"}, {0x87e6e06a, "GESTEIN"}, {0x21ff472e, "STAHL"}, {0x27e55831, "WASSER"}, {0x0d712328, "BRU"},
+  {0x8f8991c4, "PAR"}, {0x4b71aeb5, "VLN"}, {0xc526b3a9, "DRM"}, {0xec590243, "COLEOTT."}, {0xbca014ac, "DRAGO"}, {0x27182f6b, "ELETTRO"},
+  {0x4bee0b14, "BUIO"}, {0x15bb6bc2, "LOTTA"}, {0xe8711259, "FUOCO"}, {0x8e78cbd3, "VOLANTE"}, {0x6daf4bcb, "SPETTRO"}, {0xe21361de, "ERBA"},
+  {0xfc6efd80, "TERRA"}, {0xd64e21a9, "GHIACCIO"}, {0xf18ba695, "NORMALE"}, {0x48372518, "VELENO"}, {0xec948243, "PSICO"}, {0x0c42d03b, "ROCCIA"},
+  {0xac433487, "ACCIAIO"}, {0x5a675a38, "ACQUA"}, {0xc2407214, "QUE"}, {0x62e4ffc3, "DEB"}, {0xcc7518a8, "CON"}, {0xccac3de5, "ENV"},
+  {0x7976e7c7, "DOR"}, {0xdb9f7068, "BICHO"}, {0xcaf85f1e, "DRAG\323N"}, {0x35396277, "EL\311CT"}, {0xb0db4be8, "SINIE"}, {0x4430b56a, "LUCHA"},
+  {0x28758d50, "FUEGO"}, {0xfe4a1f22, "VOLAD"}, {0x8799ffd8, "FANT"}, {0x38d374b9, "PLANTA"}, {0x656d5cbf, "TIERRA"}, {0xc5dd6fdf, "(?)"},
+  {0x931f685f, "HIELO"}, {0x67e91fa6, "VENENO"}, {0xe868969a, "PS\315Q"}, {0x25dc00f7, "ROCA"}, {0xbe3ac068, "ACERO"}, {0x330b0564, "AGUA"}};
+const char* pc_label_word(const unsigned char* data, int size) {
+  unsigned sum = 2166136261u;
+  for (int i = 0; i < size; i++) sum = (sum ^ data[i]) * 16777619u;
+  for (auto& l : kLabels) if (l.sum == sum) return l.word;
+  return nullptr;
+}
+namespace {
+struct Color { float r = 0, g = 0, b = 0; };
+Color operator+(Color a, Color b) { return {a.r + b.r, a.g + b.g, a.b + b.b}; }
+Color operator*(Color a, float f) { return {a.r * f, a.g * f, a.b * f}; }
+Color mix(Color a, Color b, float t) { return a * (1 - t) + b * t; }
+float light(Color c) { return std::min({c.r, c.g, c.b}); }
+// The Wii's compressed textures: blocks of 8x8, in them four of 4x4 with two colors and two between them
+std::vector<Color> read_cmpr(const unsigned char* p, int w, int h) {
+  std::vector<Color> all(w * h);
+  for (int y = 0; y < h; y += 8) for (int x = 0; x < w; x += 8) for (int k = 0; k < 4; k++, p += 8) {
+    const unsigned a = p[0] << 8 | p[1], b = p[2] << 8 | p[3];
+    auto color = [](unsigned v) { return Color{(v >> 11) * 255 / 31.f, (v >> 5 & 63) * 255 / 63.f, (v & 31) * 255 / 31.f}; };
+    const Color c[4] = {color(a), color(b), a > b ? mix(color(a), color(b), 1 / 3.f) : mix(color(a), color(b), 0.5f), mix(color(a), color(b), 2 / 3.f)};
+    for (int r = 0; r < 4; r++) for (int i = 0; i < 4; i++) {
+      const int tx = x + (k & 1) * 4 + i, ty = y + (k >> 1) * 4 + r;
+      if (tx < w && ty < h) all[ty * w + tx] = c[p[4 + r] >> (6 - 2 * i) & 3];
+    }
+  }
+  return all;
+}
+}
+// Draws a label anew, "scale" times as large: "data" is the game's picture of w x h texels, "out" an RGBA8 texture of the Wii,
+// with rows and columns filled up to a multiple of 4. Returns 0 if there is no outline font.
+int pc_draw_label(const unsigned char* data, int w, int h, const char* word, int scale, unsigned char* out) {
+  const stbtt_fontinfo* f = font();
+  if (!f) return 0;
+  const std::vector<Color> p = read_cmpr(data, w, h);
+  auto at = [&](int x, int y) { return p[y * w + x]; };
+  auto row = [&](int y, float t) { return mix(at(3, y), at(w - 4, y), t); };
+  auto column = [&](int x, int from, int to) { Color c; for (int y = from; y <= to; y++) c = c + at(x, y) * (1.f / (to - from + 1)); return c; };
+  // Beside the word the button is empty: its colors at the four corners, and the light and dark rims
+  Color body[4] = {column(2, 4, 6), column(w - 3, 4, 6), column(2, h - 6, h - 4), column(w - 3, h - 6, h - 4)};
+  auto sum = [](Color c) { return c.r + c.g + c.b; };
+  if (w == 64) { // those of the types have one color. A long word may reach some of these places: its letters and their dark
+    // edge make the color grayer or darker, so the strongest one is that of the button
+    auto strength = [&](Color c) { return 2 * (std::max({c.r, c.g, c.b}) - light(c)) + sum(c) / 6; };
+    Color best = body[0];
+    for (int x : {2, 3, w - 4, w - 3}) for (int y = 4; y <= 14; y++) if (const Color c = (at(x, y) + at(x, std::min(y + 1, 14))) * 0.5f; strength(c) > strength(best)) best = c;
+    for (Color& c : body) c = best;
+  }
+  const Color left = column(0, 4, h - 5), right = column(w - 1, 4, h - 5);
+  // The word: capital letters in rows 4 to 11, a dark edge around them
+  constexpr float top = 4, base = 12, capital = 1456, stroke = 1.45f;
+  float x0 = w, x1 = 0; Color dark; int darks = 0; float least = 255;
+  for (int y = 4; y < 12; y++) for (int x = 4; x < w - 4; x++) least = std::min(least, sum(at(x, y)) / 3);
+  for (int y = 4; y < 12; y++) for (int x = 3; x < w - 3; x++) {
+    const Color c = at(x, y); const float mean = sum(c) / 3;
+    if (light(c) > 195 && light(c) > light(mix(body[0], body[1], float(x) / w)) + 40) { x0 = std::min<float>(x0, x); x1 = std::max<float>(x1, x + 1); }
+    if (mean < least + 14) { dark = dark + c; darks++; }
+  }
+  dark = dark * (1.f / std::max(darks, 1));
+  std::vector<int> glyphs; float natural = 0;
+  for (const char* c = word; *c; c++) {
+    int a, b, c2, d; const int g = stbtt_FindGlyphIndex(f, (unsigned char)*c);
+    if (!g || !stbtt_GetGlyphBox(f, g, &a, &b, &c2, &d)) return 0;
+    glyphs.push_back(g); natural += c2 - a;
+  }
+  if (x1 <= x0) return 0;
+  if (w == 64) { const float half = std::clamp(std::max(w / 2.f - x0, x1 - w / 2.f), 1.f, w / 2.f - 3); x0 = w / 2.f - half; x1 = w / 2.f + half; } // in the middle
+  // As wide as the game's word, with at least 0.9 texels between the letters
+  const int count = glyphs.size(), side = w * scale; const float unit = (base - top) / capital;
+  float stretch = unit * 1.12f, gap = count > 1 ? (x1 - x0 - natural * stretch) / (count - 1) : 0;
+  if (gap < 0.9f && count > 1) { gap = 0.9f; stretch = (x1 - x0 - gap * (count - 1)) / natural; }
+  if (count == 1) x0 = (x0 + x1 - natural * stretch) / 2;
+  std::vector<unsigned char> cover(side * side); std::vector<float> edge(side * side);
+  float x = x0;
+  for (int g : glyphs) {
+    int a, b, c, d; stbtt_GetGlyphBox(f, g, &a, &b, &c, &d);
+    const float width = (c - a) * stretch, up = std::min(d * unit, base - 2.2f); // accents are pressed into the button
+    std::vector<unsigned char> one(side * side);
+    if (draw_letter(f, g, {x, base - up, x + width, base - b * unit}, scale, side, stroke, stretch, one)) for (int i = 0; i < side * side; i++) cover[i] = std::max(cover[i], one[i]);
+    x += width + gap;
+  }
+  outline(cover, side, 1.5f * scale, edge);
+  const int W = w * scale, H = h * scale, W4 = (W + 3) & ~3, H4 = (H + 3) & ~3;
+  for (int ty = 0; ty < H4; ty++) for (int tx = 0; tx < W4; tx++) {
+    const int px = std::min(tx, W - 1), py = std::min(ty, H - 1);
+    const float u = (px + 0.5f) / scale, v = (py + 0.5f) / scale, s = std::clamp((u - 2.5f) / (w - 5), 0.f, 1.f), t = std::clamp((v - 5.5f) / (h - 11), 0.f, 1.f);
+    // How far inside the rounded button, and which rim is next
+    constexpr float round = 2.6f;
+    const float dx = std::fabs(u - w / 2.f) - (w / 2.f - round), dy = std::fabs(v - h / 2.f) - (h / 2.f - round);
+    const float ox = std::max(dx, 0.f), oy = std::max(dy, 0.f), length = std::sqrt(ox * ox + oy * oy);
+    const float inside = round - (length > 0 ? length : std::max(dx, dy));
+    const float across = length > 0 ? ox * ox / (length * length) : dx > dy ? 1 : 0;
+    Color c = mix(mix(body[0], body[1], s), mix(body[2], body[3], s), t);
+    const Color rim = mix(v < h / 2.f ? row(0, s) : row(h - 1, s), u < w / 2.f ? left : right, across);
+    const float r = std::clamp((2.1f - inside) / 1.4f, 0.f, 1.f);
+    c = mix(c, rim, r * r * (3 - 2 * r));
+    const int i = py * side + px;
+    c = mix(mix(c, dark, edge[i]), Color{236, 236, 236}, cover[i] / 255.f);
+    unsigned char* block = out + (ty / 4 * (W4 / 4) + tx / 4) * 64 + (ty % 4 * 4 + tx % 4) * 2;
+    block[0] = std::lround(std::clamp(inside * scale + 0.5f, 0.f, 1.f) * 255); block[1] = std::lround(c.r); block[32] = std::lround(c.g); block[33] = std::lround(c.b);
+  }
+  return 1;
+}

@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 18:24:47 -0500
+Subject: [PATCH] Port: labels of types and conditions in the resolution of the
+ screen
+
+---
+ src/gs/render/802377BC.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/gs/render/802377BC.cpp b/src/gs/render/802377BC.cpp
+index e358f41f..1a88da32 100644
+--- a/src/gs/render/802377BC.cpp
++++ b/src/gs/render/802377BC.cpp
+@@ -260,6 +260,10 @@ void GSrender::loadModelViewMatrix() {
+     }
+ }
+ 
++#ifdef PBR_PC
++GStexture *pbr_sharpLabel(GStexture *texture); // sharp_text.cpp of the port: the labels of types and conditions
++#endif
++
+ void GSrender::loadTextures() {
+     GStexture *texture;
+     GStexture **textureList;
+@@ -278,6 +282,9 @@ void GSrender::loadTextures() {
+     for (; i < 8; i++, textureList++) {
+         if (textureFlags & (1 << i)) {
+             texture = *textureList;
++#ifdef PBR_PC
++            texture = pbr_sharpLabel(texture);
++#endif
+             if (texture->mTlutData) {
+                 GXInitTexObjTlut(texture->getTexObj(), (u8)i);
+                 GXLoadTlut(texture->getTlutObj(), (u8)i);

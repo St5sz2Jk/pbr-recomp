@@ -116,6 +116,32 @@ void pbr_drawLetter(f32 x, f32 y, f32 scaleX, f32 scaleY, const GScolor<u8> &col
     GSrender::sInstance->fn_80233580();
 }
 
+// The labels of types and conditions (GRASS, PSN) are pictures too. Returns a large one, or the same texture if it is not a label.
+GStexture *pbr_sharpLabel(GStexture *texture) {
+    static struct { const char *word; int scale; GStexture *texture; } labels[256];
+    static u32 count;
+    const u32 w = texture->mWidth, h = texture->mHeight;
+    if (texture->mTextureFormat != GS_TF_CMPR || !((w == 64 && h == 18) || (w == 42 && h == 16))) return texture;
+    const int scale = pc_text_scale();
+    const u8 *data = (const u8 *)texture->getMipmap(0);
+    if (scale <= 1 || !data) return texture;
+    const char *word = pc_label_word(data, w == 64 ? 768 : 384); // one address for each picture
+    if (!word) return texture;
+    for (u32 i = 0; i < count; i++) if (labels[i].word == word && labels[i].scale == scale) return labels[i].texture ? labels[i].texture : texture;
+    if (count == 256) return texture;
+    const u32 width = w * scale, height = h * scale;
+    u8 *texels = (u8 *)pc_low_memory(OSRoundUp32B(((width + 3) & ~3) * ((height + 3) & ~3) * 4));
+    GStexture *sharp = (GStexture *)pc_low_memory(sizeof(GStexture));
+    if (!texels || !sharp || !pc_draw_label(data, w, h, word, scale, texels)) sharp = NULL;
+    if (sharp) {
+        fn_8023DF24(sharp, width, height, texels, GS_TF_RGBA8, 0, 0);
+        fn_8023E3C8(sharp, GX_NEAR_MIP_NEAR, GX_NEAR_MIP_NEAR, 0); // 2 = smooth
+        sharp->flush();
+    }
+    labels[count].word = word; labels[count].scale = scale; labels[count++].texture = sharp;
+    return sharp ? sharp : texture;
+}
+
 // The game's flat backgrounds end between 4:3 and 16:9. One that fills the whole screen of the Wii gets larger until it fills
 // this one; a bar across the screen gets longer. "p": x of the four corners, then y.
 void pbr_fillWide(f32 *p) {
