@@ -1,0 +1,163 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 02:00:37 -0500
+Subject: [PATCH] Port: the sounds of the American disc
+
+---
+ include/pc/disc_version.hpp | 22 +++++++++++++++++++++
+ src/.unsorted/80052060.cpp  |  2 +-
+ src/.unsorted/80254460.cpp  | 39 +++++++++++++++++++++++++++----------
+ 3 files changed, 52 insertions(+), 11 deletions(-)
+ create mode 100644 include/pc/disc_version.hpp
+
+diff --git a/include/pc/disc_version.hpp b/include/pc/disc_version.hpp
+new file mode 100644
+index 00000000..8140ef81
+--- /dev/null
++++ b/include/pc/disc_version.hpp
+@@ -0,0 +1,22 @@
++#ifndef PC_DISC_VERSION_HPP
++#define PC_DISC_VERSION_HPP
++
++// The code and its tables use the numbers of the European version. The American disc has fewer sounds, because its
++// announcer speaks one language only, and keeps them in another order.
++
++extern "C" int pc_american_disc(void);
++
++// Number of a sound on the disc
++static inline u32 pbr_discSound(u32 id) {
++    if (!pc_american_disc() || id < 540) {
++        return id;
++    }
++    return id < 1650 ? id + 3221 : id < 4871 ? id - 1110 : 0xFFFFFFFF;
++}
++
++// Number of a group of sounds on the disc
++static inline u32 pbr_discSoundGroup(u32 group) {
++    return pc_american_disc() && group > 0 ? group - 1 : group;
++}
++
++#endif
+diff --git a/src/.unsorted/80052060.cpp b/src/.unsorted/80052060.cpp
+index 235fd1db..11df031f 100644
+--- a/src/.unsorted/80052060.cpp
++++ b/src/.unsorted/80052060.cpp
+@@ -1012,7 +1012,7 @@ void fn_80054494(u8) {}
+ // Archive of the title, for each language.
+ #ifdef PBR_PC
+ // The American disc has one title for its one language.
+-extern "C" int pc_american_disc(void);
++#include "pc/disc_version.hpp"
+ static inline u32 titleLanguage() {
+     return pc_american_disc() ? 5 : fn_80058BA4();
+ }
+diff --git a/src/.unsorted/80254460.cpp b/src/.unsorted/80254460.cpp
+index 911a2e4a..1cef87e9 100644
+--- a/src/.unsorted/80254460.cpp
++++ b/src/.unsorted/80254460.cpp
+@@ -12,6 +12,15 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC
++#include "pc/disc_version.hpp"
++#define DISC_SOUND(id)          pbr_discSound(id)
++#define DISC_SOUND_GROUP(group) pbr_discSoundGroup(group)
++#else
++#define DISC_SOUND(id)          (id)
++#define DISC_SOUND_GROUP(group) (group)
++#endif
++
+ using namespace nw4r::snd;
+ 
+ #define DEFAULT_HEAP_SIZE 0x7D0000
+@@ -163,7 +172,7 @@ bool GSsound::fn_80254A30(u32 group, int heap, u32 blockSize) {
+     if (blockSize != 0 && (blockSize & 0x3F) != 0) {
+         blockSize = OSRoundUp32B(blockSize);
+     }
+-    return mArchivePlayer->LoadGroup(group, &m_soundHeap[heap], blockSize) != 0;
++    return mArchivePlayer->LoadGroup(DISC_SOUND_GROUP(group), &m_soundHeap[heap], blockSize) != 0;
+ }
+ 
+ // TODO Name: frees everything in a heap
+@@ -255,9 +264,9 @@ int GSsound::fn_80254E70(u32 soundId, int fadeFrames, int arg2, SoundStartable *
+     }
+     SoundStartable::StartResult result;
+     if (startable != NULL) {
+-        result = startable->detail_StartSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = startable->detail_StartSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     } else {
+-        result = mArchivePlayer->detail_StartSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = mArchivePlayer->detail_StartSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     }
+     if (result != SoundStartable::START_SUCCESS) {
+         return -1;
+@@ -284,9 +293,9 @@ int GSsound::fn_80254F9C(u32 soundId, int handle, int fadeFrames, int stopFrames
+     }
+     SoundStartable::StartResult result;
+     if (startable != NULL) {
+-        result = startable->detail_StartSound(soundHandle, soundId, NULL, NULL, NULL);
++        result = startable->detail_StartSound(soundHandle, DISC_SOUND(soundId), NULL, NULL, NULL);
+     } else {
+-        result = mArchivePlayer->detail_StartSound(soundHandle, soundId, NULL, NULL, NULL);
++        result = mArchivePlayer->detail_StartSound(soundHandle, DISC_SOUND(soundId), NULL, NULL, NULL);
+     }
+     if (result != SoundStartable::START_SUCCESS) {
+         return -1;
+@@ -318,9 +327,9 @@ int GSsound::fn_802550F8(u32 soundId, int fadeFrames, int arg2, SoundStartable *
+     }
+     SoundStartable::StartResult result;
+     if (startable != NULL) {
+-        result = startable->detail_StartSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = startable->detail_StartSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     } else {
+-        result = mArchivePlayer->detail_StartSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = mArchivePlayer->detail_StartSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     }
+     if (result != SoundStartable::START_SUCCESS) {
+         return -1;
+@@ -363,9 +372,9 @@ int GSsound::fn_802553B8(u32 soundId, SoundStartable *startable) {
+     }
+     SoundStartable::StartResult result;
+     if (startable != NULL) {
+-        result = startable->detail_PrepareSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = startable->detail_PrepareSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     } else {
+-        result = mArchivePlayer->detail_PrepareSound(&mHandles[handle], soundId, NULL, NULL, NULL);
++        result = mArchivePlayer->detail_PrepareSound(&mHandles[handle], DISC_SOUND(soundId), NULL, NULL, NULL);
+     }
+     if (result != SoundStartable::START_SUCCESS) {
+         return -1;
+@@ -485,6 +494,11 @@ int GSsound::fn_80255890() {
+ 
+ // TODO Name: returns the number of sounds in the archive
+ u32 GSsound::fn_802558FC() {
++#ifdef PBR_PC
++    if (pc_american_disc()) {
++        return 14407;
++    }
++#endif
+     return mArchive->GetSoundCount();
+ }
+ 
+@@ -493,6 +507,11 @@ u32 GSsound::fn_80255904() {
+     if (mArchive == NULL) {
+         return 0;
+     }
++#ifdef PBR_PC
++    if (pc_american_disc()) {
++        return 6633;
++    }
++#endif
+     return mArchive->GetGroupCount();
+ }
+ 
+@@ -512,7 +531,7 @@ int GSsound::fn_80255968(u32 soundId) {
+         return -1;
+     }
+     for (u32 i = 0; i < mHandleCount; i++) {
+-        if (mHandles[i].GetId() == soundId) {
++        if (mHandles[i].GetId() == DISC_SOUND(soundId)) {
+             return i;
+         }
+     }

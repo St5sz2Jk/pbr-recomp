@@ -1,0 +1,639 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:59:27 -0500
+Subject: [PATCH] Read effect files in place, and tell offsets from addresses
+ by the port's memory map
+
+---
+ include/.unsorted/802078B8.hpp  | 24 ++++++++++---------
+ include/.unsorted/8020B4F8.hpp  | 14 ++++++-----
+ include/.unsorted/8020D250.hpp  | 20 +++++++++-------
+ include/.unsorted/8020EB1C.hpp  | 12 ++++++----
+ include/.unsorted/8020F998.hpp  | 16 +++++++------
+ include/.unsorted/80211A04.hpp  | 42 +++++++++++++++++----------------
+ include/.unsorted/80213694.hpp  | 12 ++++++----
+ include/gs/scene/GSparticle.hpp |  8 ++++---
+ include/pc/file_data.hpp        |  3 +++
+ src/.unsorted/8005A588.cpp      |  4 ++--
+ src/.unsorted/8005B4A4.cpp      |  8 +++----
+ src/.unsorted/800E4234.cpp      | 12 +++++-----
+ src/.unsorted/800E96C4.cpp      |  4 ++--
+ src/.unsorted/80205954.cpp      | 14 +++++------
+ src/.unsorted/80207C4C.cpp      |  4 ++--
+ src/.unsorted/80219E48.cpp      |  2 +-
+ src/.unsorted/80250F18.cpp      |  6 ++---
+ 17 files changed, 112 insertions(+), 93 deletions(-)
+
+diff --git a/include/.unsorted/802078B8.hpp b/include/.unsorted/802078B8.hpp
+index 177c11a7..25c8e308 100644
+--- a/include/.unsorted/802078B8.hpp
++++ b/include/.unsorted/802078B8.hpp
+@@ -4,6 +4,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/scene/GSextMemObject.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GScamera;
+@@ -39,7 +41,7 @@ struct Unk802078B8FC {
+     /* 0x08 */ f32 _08;    // the time between two particles
+     /* 0x0C */ f32 mCount; // particles per second, or at once if the two times are 0
+     /* 0x10 */ f32 mCountRange;
+-    /* 0x14 */ Unk80211564Curve *mCountCurve;
++    /* 0x14 */ Unk80211564Curve *FILE_PTR mCountCurve;
+     /* 0x18 */ f32 mStartTime;
+     /* 0x1C */ f32 _1C; // how long it creates particles
+     /* 0x20 */ f32 _20;
+@@ -56,21 +58,21 @@ struct Unk802078B8FC {
+     /* 0xA8 */ f32 mBounce;
+     /* 0xAC */ f32 mPull;
+     /* 0xB0 */ GSvec mTarget;
+-    /* 0xBC */ Unk80211564Curve *mTargetCurves[3];
++    /* 0xBC */ Unk80211564Curve *FILE_PTR mTargetCurves[3];
+     /* 0xC8 */ GSvec mOffset;
+-    /* 0xD4 */ Unk80211564Curve *mOffsetCurves[3];
++    /* 0xD4 */ Unk80211564Curve *FILE_PTR mOffsetCurves[3];
+     /* 0xE0 */ GSvec mRotation;
+-    /* 0xEC */ Unk80211564Curve *mRotationCurves[3];
++    /* 0xEC */ Unk80211564Curve *FILE_PTR mRotationCurves[3];
+     /* 0xF8 */ GSvec mSpin;
+     /* 0x104 */ GSvec mSpinRange;
+-    /* 0x110 */ Unk80211564Curve *mSpinCurves[3];
++    /* 0x110 */ Unk80211564Curve *FILE_PTR mSpinCurves[3];
+     /* 0x11C */ GSvec mScale;
+-    /* 0x128 */ Unk80211564Curve *mScaleCurves[3];
+-    /* 0x134 */ Unk80211760Curve *mColorCurve;
+-    /* 0x138 */ Unk80211564Curve *mAlphaCurve;
+-    /* 0x13C */ Unk802068D0Node *mChildren;
+-    /* 0x140 */ Unk802068D0Node *mContainer; // the emitter that is started by a collision
+-    /* 0x144 */ Unk80211564Curve *mShapeCurves[5];
++    /* 0x128 */ Unk80211564Curve *FILE_PTR mScaleCurves[3];
++    /* 0x134 */ Unk80211760Curve *FILE_PTR mColorCurve;
++    /* 0x138 */ Unk80211564Curve *FILE_PTR mAlphaCurve;
++    /* 0x13C */ Unk802068D0Node *FILE_PTR mChildren;
++    /* 0x140 */ Unk802068D0Node *FILE_PTR mContainer; // the emitter that is started by a collision
++    /* 0x144 */ Unk80211564Curve *FILE_PTR mShapeCurves[5];
+ };
+ 
+ // TODO Name; an entry of a container. The kinds of containers add their own data after it.
+diff --git a/include/.unsorted/8020B4F8.hpp b/include/.unsorted/8020B4F8.hpp
+index 4a7d587d..8accf2c3 100644
+--- a/include/.unsorted/8020B4F8.hpp
++++ b/include/.unsorted/8020B4F8.hpp
+@@ -6,6 +6,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GScamera;
+@@ -22,13 +24,13 @@ struct Unk8020B4F8Data {
+     /* 0x10 */ GSvec mSpin;
+     /* 0x1C */ GSvec mScale;
+     /* 0x28 */ GSvec mScaleRange;
+-    /* 0x34 */ Unk80211564Curve *mRotationCurves[3];
+-    /* 0x40 */ Unk80211564Curve *mScaleCurves[3];
+-    /* 0x4C */ Unk80211760Curve *mColorCurve;
+-    /* 0x50 */ Unk80211564Curve *mAlphaCurve;
+-    /* 0x54 */ Unk80211564Curve *mBaseAlphaCurve;
++    /* 0x34 */ Unk80211564Curve *FILE_PTR mRotationCurves[3];
++    /* 0x40 */ Unk80211564Curve *FILE_PTR mScaleCurves[3];
++    /* 0x4C */ Unk80211760Curve *FILE_PTR mColorCurve;
++    /* 0x50 */ Unk80211564Curve *FILE_PTR mAlphaCurve;
++    /* 0x54 */ Unk80211564Curve *FILE_PTR mBaseAlphaCurve;
+     /* 0x58 */ union {
+-        GSmodel *mModel;
++        GSmodel *FILE_PTR mModel;
+         u32 mEffect;  // 1 + the index of the effect
+         s32 mEntryId; // in the file
+     };
+diff --git a/include/.unsorted/8020D250.hpp b/include/.unsorted/8020D250.hpp
+index a9228d16..568dc7d9 100644
+--- a/include/.unsorted/8020D250.hpp
++++ b/include/.unsorted/8020D250.hpp
+@@ -6,6 +6,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GScamera;
+@@ -14,7 +16,7 @@ class GStexture;
+ // TODO Name; the frames of an animated texture
+ struct Unk8020D250Textures {
+     /* 0x00 */ u32 mCount;
+-    /* 0x04 */ GStexture *mTextures[1];
++    /* 0x04 */ GStexture *FILE_PTR mTextures[1];
+ };
+ 
+ // TODO Name; how the particles of a peParticleContainer look. A curve is a factor, or NULL for 1.
+@@ -29,8 +31,8 @@ struct Unk8020D250Data {
+     /* 0x00 */ u32 mFlags;
+     /* 0x04 */ GSvec2 mSize;
+     /* 0x0C */ GSvec2 mSizeRange;
+-    /* 0x14 */ Unk80211564Curve *mWidthCurve;
+-    /* 0x18 */ Unk80211564Curve *mHeightCurve;
++    /* 0x14 */ Unk80211564Curve *FILE_PTR mWidthCurve;
++    /* 0x18 */ Unk80211564Curve *FILE_PTR mHeightCurve;
+     /* 0x1C */ GSvec2 mOffset;
+     /* 0x24 */ f32 _24; // the angle around the axis to the camera, or the first of the two angles
+     /* 0x28 */ f32 _28;
+@@ -38,17 +40,17 @@ struct Unk8020D250Data {
+     /* 0x30 */ f32 mSpin;
+     /* 0x34 */ f32 mSpinRange;
+     /* 0x38 */ f32 mFrameTime;
+-    /* 0x3C */ Unk80211564Curve *mAngleCurve;
+-    /* 0x40 */ Unk80211760Curve *mColorCurve;
+-    /* 0x44 */ Unk80211760Curve *mColor2Curve;
+-    /* 0x48 */ Unk80211564Curve *mAlphaCurve;
++    /* 0x3C */ Unk80211564Curve *FILE_PTR mAngleCurve;
++    /* 0x40 */ Unk80211760Curve *FILE_PTR mColorCurve;
++    /* 0x44 */ Unk80211760Curve *FILE_PTR mColor2Curve;
++    /* 0x48 */ Unk80211564Curve *FILE_PTR mAlphaCurve;
+     /* 0x4C */ s16 mLeft;
+     /* 0x4E */ s16 mTop;
+     /* 0x50 */ s16 mRight;
+     /* 0x52 */ s16 mBottom;
+     /* 0x54 */ union {
+-        GStexture *mTexture;
+-        Unk8020D250Textures *mTextures;
++        GStexture *FILE_PTR mTexture;
++        Unk8020D250Textures *FILE_PTR mTextures;
+         s32 mEntryId; // in the file
+     };
+     /* 0x58 */ f32 _58; // the chance that the frames run forwards
+diff --git a/include/.unsorted/8020EB1C.hpp b/include/.unsorted/8020EB1C.hpp
+index e3f93d14..42e170e4 100644
+--- a/include/.unsorted/8020EB1C.hpp
++++ b/include/.unsorted/8020EB1C.hpp
+@@ -7,6 +7,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GScamera;
+@@ -22,14 +24,14 @@ struct Unk8020EB1CData {
+     // a time and not a number of cycles, 0x100000 to 0x800000 and 0x40: the pass that draws it
+     /* 0x00 */ u32 mFlags;
+     /* 0x04 */ f32 mFrameTime;
+-    /* 0x08 */ Unk80211760Curve *mColorCurve;
+-    /* 0x0C */ Unk80211760Curve *mColor2Curve;
+-    /* 0x10 */ Unk80211564Curve *mAlphaCurve;
++    /* 0x08 */ Unk80211760Curve *FILE_PTR mColorCurve;
++    /* 0x0C */ Unk80211760Curve *FILE_PTR mColor2Curve;
++    /* 0x10 */ Unk80211564Curve *FILE_PTR mAlphaCurve;
+     /* 0x14 */ f32 mEndV;
+     /* 0x18 */ f32 mStartV;
+     /* 0x1C */ union {
+-        GStexture *mTexture;
+-        Unk8020D250Textures *mTextures;
++        GStexture *FILE_PTR mTexture;
++        Unk8020D250Textures *FILE_PTR mTextures;
+         s32 mEntryId; // in the file
+     };
+     /* 0x20 */ GSvec mDirection;
+diff --git a/include/.unsorted/8020F998.hpp b/include/.unsorted/8020F998.hpp
+index 4acca9b3..ac9c09d9 100644
+--- a/include/.unsorted/8020F998.hpp
++++ b/include/.unsorted/8020F998.hpp
+@@ -6,6 +6,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GScamera;
+@@ -24,10 +26,10 @@ struct Unk8020F998Data {
+     /* 0x10 */ GSvec mSpin;
+     /* 0x1C */ GSvec mScale;
+     /* 0x28 */ GSvec mScaleRange;
+-    /* 0x34 */ Unk80211564Curve *mRotationCurves[3];
+-    /* 0x40 */ Unk80211564Curve *mScaleCurves[3];
+-    /* 0x4C */ Unk80211760Curve *mColorCurve;
+-    /* 0x50 */ Unk80211564Curve *mAlphaCurve;
++    /* 0x34 */ Unk80211564Curve *FILE_PTR mRotationCurves[3];
++    /* 0x40 */ Unk80211564Curve *FILE_PTR mScaleCurves[3];
++    /* 0x4C */ Unk80211760Curve *FILE_PTR mColorCurve;
++    /* 0x50 */ Unk80211564Curve *FILE_PTR mAlphaCurve;
+     /* 0x54 */ f32 mTubeRadius;
+     /* 0x58 */ u8 mRings;
+     /* 0x59 */ u8 mSides;
+@@ -36,11 +38,11 @@ struct Unk8020F998Data {
+     /* 0x6C */ GScolor<u8> mLightColor;
+     /* 0x70 */ f32 mShininess;
+     /* 0x74 */ union {
+-        GStexture *mTexture;
++        GStexture *FILE_PTR mTexture;
+         s32 mEntryId; // in the file
+     };
+-    /* 0x78 */ GSrenderLight *mLight;
+-    /* 0x7C */ GSrenderLight *mSpecLight;
++    /* 0x78 */ GSrenderLight *FILE_PTR mLight;
++    /* 0x7C */ GSrenderLight *FILE_PTR mSpecLight;
+ };
+ 
+ // TODO Name; a particle of a peShapeContainer
+diff --git a/include/.unsorted/80211A04.hpp b/include/.unsorted/80211A04.hpp
+index e3114c6f..2e90f154 100644
+--- a/include/.unsorted/80211A04.hpp
++++ b/include/.unsorted/80211A04.hpp
+@@ -3,6 +3,8 @@
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ // A point of a curve, which is followed by its two control points.
+@@ -44,33 +46,33 @@ struct Unk80211A04Frame {
+     /* 0x0DA */ u8 mTexOffsetKeyCounts[4][2];
+     /* 0x0E2 */ u8 _9CKeyCounts[4][4];
+     /* 0x0F2 */ u8 _ACKeyCounts[4][4];
+-    /* 0x104 */ Unk80211A04Key *mScaleKeys[3];
+-    /* 0x110 */ Unk80211A04Key *mTranslationKeys[3];
+-    /* 0x11C */ Unk80211A04Key *mPivotKeys[3];
+-    /* 0x128 */ Unk80211A04Key *mRotationKeys[3];
+-    /* 0x134 */ Unk80211A04Key *mColorKeys[4];
+-    /* 0x144 */ Unk80211A04Key *mSizeKeys[2];
+-    /* 0x14C */ Unk80211A04Key *_14C[2];
+-    /* 0x154 */ Unk80211A04Key *mAngleKeys[2];
+-    /* 0x15C */ Unk80211A04Key *mTexScaleKeys[4][2];
+-    /* 0x17C */ Unk80211A04Key *mTexOffsetKeys[4][2];
+-    /* 0x19C */ Unk80211A04Key *_9CKeys[4][4];
+-    /* 0x1DC */ Unk80211A04Key *_ACKeys[4][4];
++    /* 0x104 */ Unk80211A04Key *FILE_PTR mScaleKeys[3];
++    /* 0x110 */ Unk80211A04Key *FILE_PTR mTranslationKeys[3];
++    /* 0x11C */ Unk80211A04Key *FILE_PTR mPivotKeys[3];
++    /* 0x128 */ Unk80211A04Key *FILE_PTR mRotationKeys[3];
++    /* 0x134 */ Unk80211A04Key *FILE_PTR mColorKeys[4];
++    /* 0x144 */ Unk80211A04Key *FILE_PTR mSizeKeys[2];
++    /* 0x14C */ Unk80211A04Key *FILE_PTR _14C[2];
++    /* 0x154 */ Unk80211A04Key *FILE_PTR mAngleKeys[2];
++    /* 0x15C */ Unk80211A04Key *FILE_PTR mTexScaleKeys[4][2];
++    /* 0x17C */ Unk80211A04Key *FILE_PTR mTexOffsetKeys[4][2];
++    /* 0x19C */ Unk80211A04Key *FILE_PTR _9CKeys[4][4];
++    /* 0x1DC */ Unk80211A04Key *FILE_PTR _ACKeys[4][4];
+     // values for each column and row of points
+     /* 0x21C */ u16 mColumnCount;
+     /* 0x21E */ u16 mRowCount;
+-    /* 0x220 */ f32 *mColumns;
+-    /* 0x224 */ f32 *mRows;
++    /* 0x220 */ f32 *FILE_PTR mColumns;
++    /* 0x224 */ f32 *FILE_PTR mRows;
+     /* 0x228 */ u16 mOffsetCount;
+     /* 0x22A */ u8 _unk22a[0x2];
+-    /* 0x22C */ f32 *mOffsets;
++    /* 0x22C */ f32 *FILE_PTR mOffsets;
+     /* 0x230 */ u8 _unk230[0xC];
+     /* 0x23C */ u8 mColorsByRow;
+     /* 0x23D */ u8 _unk23d[0x3];
+     /* 0x240 */ u16 mColumnColorCount;
+     /* 0x242 */ u16 mRowColorCount;
+-    /* 0x244 */ GScolor<u8> *mColumnColors;
+-    /* 0x248 */ GScolor<u8> *mRowColors;
++    /* 0x244 */ GScolor<u8> *FILE_PTR mColumnColors;
++    /* 0x248 */ GScolor<u8> *FILE_PTR mRowColors;
+ };
+ 
+ // The animation of a surface.
+@@ -78,7 +80,7 @@ struct Unk80211A04Data {
+     /* 0x00 */ u8 _unk00[0x4];
+     /* 0x04 */ u16 mSurface;
+     /* 0x06 */ u16 mFrameCount;
+-    /* 0x08 */ Unk80211A04Frame **mFrames;
++    /* 0x08 */ Unk80211A04Frame *FILE_PTR *FILE_PTR mFrames;
+     /* 0x0C */ u8 _unk0c[0x2];
+     /* 0x0E */ u8 _E; // the size changes
+     /* 0x0F */ u8 _unk0f[0x1];
+@@ -110,8 +112,8 @@ struct Unk80213694Data;
+ // size: 0x12C
+ class Unk80211A04 {
+ public:
+-    /* 0x000 */ Unk80211A04Data *mData;
+-    /* 0x004 */ Unk80211A04Frame **mFrames;
++    /* 0x000 */ Unk80211A04Data *FILE_PTR mData;
++    /* 0x004 */ Unk80211A04Frame *FILE_PTR *FILE_PTR mFrames;
+     /* 0x008 */ u8 mVisible;
+     /* 0x00C */ GSmtx mTexMtx[4];
+     /* 0x0CC */ GSmtx _CC;
+diff --git a/include/.unsorted/80213694.hpp b/include/.unsorted/80213694.hpp
+index aecd2fbf..89b3ecff 100644
+--- a/include/.unsorted/80213694.hpp
++++ b/include/.unsorted/80213694.hpp
+@@ -4,6 +4,8 @@
+ #include "gs/GSrender.hpp"
+ #include "gs/render/8023283C.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ // A texture layer of a surface.
+@@ -46,13 +48,13 @@ struct Unk80213694Data {
+     /* 0x0A */ u16 mColumns; // number of cells, there is one more point
+     /* 0x0C */ u16 mRows;
+     /* 0x0E */ u16 mPointCount;
+-    /* 0x10 */ GSvec *mPositions;
+-    /* 0x14 */ u8 *mColors; // RGBA
+-    /* 0x18 */ GSvec2 *mTexCoords;
+-    /* 0x1C */ GSvec *mNormals;
++    /* 0x10 */ GSvec *FILE_PTR mPositions;
++    /* 0x14 */ u8 *FILE_PTR mColors; // RGBA
++    /* 0x18 */ GSvec2 *FILE_PTR mTexCoords;
++    /* 0x1C */ GSvec *FILE_PTR mNormals;
+     /* 0x20 */ u8 _unk20[0x6];
+     /* 0x26 */ u16 mTexCoordCount;
+-    /* 0x28 */ Unk80213694Layer *mLayers[4];
++    /* 0x28 */ Unk80213694Layer *FILE_PTR mLayers[4];
+     /* 0x38 */ u16 mType; // 30 to 34: the function that deforms the surface
+     /* 0x3A */ u8 _unk3a[0x2];
+     /* 0x3C */ f32 mWidth;
+diff --git a/include/gs/scene/GSparticle.hpp b/include/gs/scene/GSparticle.hpp
+index bce966d1..b7ee0f73 100644
+--- a/include/gs/scene/GSparticle.hpp
++++ b/include/gs/scene/GSparticle.hpp
+@@ -6,6 +6,8 @@
+ #include "gs/scene/GSextMemObject.hpp"
+ #include "gs/scene/GSnull.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution.h>
+ 
+ class GScamera;
+@@ -25,8 +27,8 @@ enum Unk80206DF4Type {
+ struct Unk802068D0Node {
+     /* 0x00 */ u32 _0;
+     /* 0x04 */ s32 mType;
+-    /* 0x08 */ void *mData;
+-    /* 0x0C */ Unk802068D0Node *mNext;
++    /* 0x08 */ void *FILE_PTR mData;
++    /* 0x0C */ Unk802068D0Node *FILE_PTR mNext;
+ };
+ 
+ // TODO Name; a resource of an effect file
+@@ -37,7 +39,7 @@ struct Unk80206DF4Entry {
+     /* 0x02 */ u8 _unk02[0x2];
+     /* 0x04 */ s32 mType;
+     /* 0x08 */ union {
+-        void *mData;
++        void *FILE_PTR mData;
+         u32 mEffect; // 1 + the index of an effect of 8021C220.cpp
+     };
+ 
+diff --git a/include/pc/file_data.hpp b/include/pc/file_data.hpp
+index ecbe3003..24d8b9b0 100644
+--- a/include/pc/file_data.hpp
++++ b/include/pc/file_data.hpp
+@@ -24,6 +24,9 @@ struct LowPtr {
+ #define FILE_PTR __ptr32
+ #define FILE_ADDRESS(type, p) ((type *FILE_PTR)(u32)(unsigned long long)(p))
+ 
++// Whether a pointer in a file was turned into an address already. The game's memory starts above the size of any file.
++#define FILE_IS_ADDRESS(p) ((u32)(unsigned long long)(p) >= 0x10000000)
++
+ // The address of a function in 4 bytes. The program itself is loaded below 2 GB. F is the type of a function pointer.
+ template <typename F>
+ struct FileCallback {
+diff --git a/src/.unsorted/8005A588.cpp b/src/.unsorted/8005A588.cpp
+index e85ee65a..de74e36e 100644
+--- a/src/.unsorted/8005A588.cpp
++++ b/src/.unsorted/8005A588.cpp
+@@ -168,12 +168,12 @@ void fn_8005A588() {
+         GStexture *file = static_cast<GStexture *>(GScache::getCachedFile(fsysId, fileId));
+         file->mFlags &= ~(1 << 0);
+         // The copy needs offsets again if the file was already loaded.
+-        if (reinterpret_cast<u32>(file->mMipmaps[0]) & 0x80000000) {
++        if (FILE_IS_ADDRESS(file->mMipmaps[0])) {
+             file->mMipmaps[0] =
+                 reinterpret_cast<void *>(reinterpret_cast<u32>(file->mMipmaps[0]) - reinterpret_cast<u32>(file));
+         }
+         if (file->mTextureFormat <= GS_TF_C8) {
+-            if (reinterpret_cast<u32>(file->mTlutData) & 0x80000000) {
++            if (FILE_IS_ADDRESS(file->mTlutData)) {
+                 file->mTlutData =
+                     reinterpret_cast<void *>(reinterpret_cast<u32>(file->mTlutData) - reinterpret_cast<u32>(file));
+             }
+diff --git a/src/.unsorted/8005B4A4.cpp b/src/.unsorted/8005B4A4.cpp
+index a97ac1d1..5338f505 100644
+--- a/src/.unsorted/8005B4A4.cpp
++++ b/src/.unsorted/8005B4A4.cpp
+@@ -297,12 +297,12 @@ void Unk80478178::fn_8005BCA0() {
+                     static_cast<GStexture *>(GScache::getCachedFile(ICON_A_ARCHIVE, mCacheA.mEntries[i].mFileId));
+                 texture->mFlags &= ~(1 << 0);
+                 // The copy needs offsets again if the file was already loaded.
+-                if (reinterpret_cast<u32>(texture->mMipmaps[0]) & 0x80000000) {
++                if (FILE_IS_ADDRESS(texture->mMipmaps[0])) {
+                     texture->mMipmaps[0] = reinterpret_cast<void *>(reinterpret_cast<u32>(texture->mMipmaps[0]) -
+                                                                     reinterpret_cast<u32>(texture));
+                 }
+                 if (texture->mTextureFormat <= GS_TF_C8) {
+-                    if (reinterpret_cast<u32>(texture->mTlutData) & 0x80000000) {
++                    if (FILE_IS_ADDRESS(texture->mTlutData)) {
+                         texture->mTlutData = reinterpret_cast<void *>(reinterpret_cast<u32>(texture->mTlutData) -
+                                                                       reinterpret_cast<u32>(texture));
+                     }
+@@ -534,12 +534,12 @@ void Unk80478178::fn_8005C5DC() {
+                     static_cast<GStexture *>(GScache::getCachedFile(ICON_B_ARCHIVE, mCacheB.mEntries[i].mFileId));
+                 texture->mFlags &= ~(1 << 0);
+                 // The copy needs offsets again if the file was already loaded.
+-                if (reinterpret_cast<u32>(texture->mMipmaps[0]) & 0x80000000) {
++                if (FILE_IS_ADDRESS(texture->mMipmaps[0])) {
+                     texture->mMipmaps[0] = reinterpret_cast<void *>(reinterpret_cast<u32>(texture->mMipmaps[0]) -
+                                                                     reinterpret_cast<u32>(texture));
+                 }
+                 if (texture->mTextureFormat <= GS_TF_C8) {
+-                    if (reinterpret_cast<u32>(texture->mTlutData) & 0x80000000) {
++                    if (FILE_IS_ADDRESS(texture->mTlutData)) {
+                         texture->mTlutData = reinterpret_cast<void *>(reinterpret_cast<u32>(texture->mTlutData) -
+                                                                       reinterpret_cast<u32>(texture));
+                     }
+diff --git a/src/.unsorted/800E4234.cpp b/src/.unsorted/800E4234.cpp
+index a3559030..e39e8f8c 100644
+--- a/src/.unsorted/800E4234.cpp
++++ b/src/.unsorted/800E4234.cpp
+@@ -1027,10 +1027,10 @@ void fn_800E64E0() {
+     GSfsys::loadFsysEntry(0x3F4, 0xBE00C00);
+     firstSource = (GStexture *)GScache::getCachedFile(0x3F4, 0xBE00C00);
+     fn_800E695C(firstSource, enable);
+-    if ((u32)firstSource->mMipmaps[0] & 0x80000000) {
++    if (FILE_IS_ADDRESS(firstSource->mMipmaps[0])) {
+         firstSource->mMipmaps[0] = (void *)((u32)firstSource->mMipmaps[0] - (u32)firstSource);
+     }
+-    if (firstSource->mTextureFormat <= GS_TF_C8 && ((u32)firstSource->mTlutData & 0x80000000)) {
++    if (firstSource->mTextureFormat <= GS_TF_C8 && FILE_IS_ADDRESS(firstSource->mTlutData)) {
+         firstSource->mTlutData = (void *)((u32)firstSource->mTlutData - (u32)firstSource);
+     }
+     size = OSRoundUp32B(GScache::getCachedFileSize(0x3F4, 0xBE00C00));
+@@ -1049,10 +1049,10 @@ void fn_800E64E0() {
+     GSfsys::loadFsysEntry(0x3F4, 0x27940C00);
+     secondSource = (GStexture *)GScache::getCachedFile(0x3F4, 0x27940C00);
+     fn_800E695C(secondSource, enable);
+-    if ((u32)secondSource->mMipmaps[0] & 0x80000000) {
++    if (FILE_IS_ADDRESS(secondSource->mMipmaps[0])) {
+         secondSource->mMipmaps[0] = (void *)((u32)secondSource->mMipmaps[0] - (u32)secondSource);
+     }
+-    if (secondSource->mTextureFormat <= GS_TF_C8 && ((u32)secondSource->mTlutData & 0x80000000)) {
++    if (secondSource->mTextureFormat <= GS_TF_C8 && FILE_IS_ADDRESS(secondSource->mTlutData)) {
+         secondSource->mTlutData = (void *)((u32)secondSource->mTlutData - (u32)secondSource);
+     }
+     size = OSRoundUp32B(GScache::getCachedFileSize(0x3F4, 0x27940C00));
+@@ -1157,10 +1157,10 @@ void fn_800E69A4(u32 id, BOOL arg1, BOOL arg2, BOOL arg3) {
+     GSfsys::loadFsysEntry(0x3F4, files[record->_544_7_1]);
+     GStexture *source = (GStexture *)GScache::getCachedFile(0x3F4, files[record->_544_7_1]);
+     fn_800E695C(source, enable);
+-    if ((u32)source->mMipmaps[0] & 0x80000000) {
++    if (FILE_IS_ADDRESS(source->mMipmaps[0])) {
+         source->mMipmaps[0] = (void *)((u32)source->mMipmaps[0] - (u32)source);
+     }
+-    if (source->mTextureFormat <= GS_TF_C8 && ((u32)source->mTlutData & 0x80000000)) {
++    if (source->mTextureFormat <= GS_TF_C8 && FILE_IS_ADDRESS(source->mTlutData)) {
+         source->mTlutData = (void *)((u32)source->mTlutData - (u32)source);
+     }
+     u32 size = OSRoundUp32B(GScache::getCachedFileSize(0x3F4, files[record->_544_7_1]));
+diff --git a/src/.unsorted/800E96C4.cpp b/src/.unsorted/800E96C4.cpp
+index 6060a46d..f44af5c5 100644
+--- a/src/.unsorted/800E96C4.cpp
++++ b/src/.unsorted/800E96C4.cpp
+@@ -129,11 +129,11 @@ static inline void addItems(const Unk8047DAE0 *screen, u16 &count, u16 first, u1
+ // Makes the addresses in a texture file that was already used relative to the start of the file again.
+ static inline void makeRelative(GStexture *file) {
+     file->mFlags &= ~1;
+-    if (reinterpret_cast<u32>(file->mMipmaps[0]) & 0x80000000) {
++    if (FILE_IS_ADDRESS(file->mMipmaps[0])) {
+         file->mMipmaps[0] =
+             reinterpret_cast<void *>(reinterpret_cast<u32>(file->mMipmaps[0]) - reinterpret_cast<u32>(file));
+     }
+-    if (file->mTextureFormat <= GS_TF_C8 && (reinterpret_cast<u32>(file->mTlutData) & 0x80000000)) {
++    if (file->mTextureFormat <= GS_TF_C8 && FILE_IS_ADDRESS(file->mTlutData)) {
+         file->mTlutData =
+             reinterpret_cast<void *>(reinterpret_cast<u32>(file->mTlutData) - reinterpret_cast<u32>(file));
+     }
+diff --git a/src/.unsorted/80205954.cpp b/src/.unsorted/80205954.cpp
+index db6e0bf8..f3d9791e 100644
+--- a/src/.unsorted/80205954.cpp
++++ b/src/.unsorted/80205954.cpp
+@@ -77,12 +77,12 @@ static inline Unk802068D0Node *getNode(Unk80206DF4File *file) {
+ 
+ // TODO Name; an offset in the file and not yet a pointer
+ static inline bool isOffset(const void *ptr) {
+-    return ptr != NULL && (u32)ptr < 0x80000000;
++    return ptr != NULL && !FILE_IS_ADDRESS(ptr);
+ }
+ 
+ // TODO Name
+ template <typename T>
+-static inline void relocate(T *&ptr, void *const &base) {
++static inline void relocate(T *FILE_PTR &ptr, void *const &base) {
+     T *result = ptr;
+     if (isOffset(result)) {
+         result = (T *)((u32)result + (u32)base);
+@@ -122,7 +122,7 @@ BOOL fn_80205954(Unk80206DF4File *file, Unk80206DF4Entry *entries, Unk802068D0No
+             case 2: {
+                 Unk8020D250Textures *textures = (Unk8020D250Textures *)resource->mData;
+                 if (textures != NULL) {
+-                    GStexture **texture = textures->mTextures;
++                    GStexture *FILE_PTR *texture = textures->mTextures;
+                     u32 textureCount = textures->mCount;
+                     u32 i = 0;
+                     while (i < textureCount) {
+@@ -375,7 +375,7 @@ void fn_802068D0(Unk802068D0Node *node) {
+         case UNK_80206DF4_MODEL: {
+             Unk8020B4F8Data *data = (Unk8020B4F8Data *)nodeData;
+             if (!(data->mFlags & 1) && data->mModel != NULL) {
+-                delete data->mModel;
++                delete (GSmodel *)data->mModel;
+                 data->mModel = NULL;
+             }
+             break;
+@@ -383,11 +383,11 @@ void fn_802068D0(Unk802068D0Node *node) {
+         case UNK_80206DF4_SHAPE: {
+             Unk8020F998Data *data = (Unk8020F998Data *)nodeData;
+             if (data->mLight != NULL) {
+-                delete data->mLight;
++                delete (GSrenderLight *)data->mLight;
+                 data->mLight = NULL;
+             }
+             if (data->mSpecLight != NULL) {
+-                delete data->mSpecLight;
++                delete (GSrenderLight *)data->mSpecLight;
+                 data->mSpecLight = NULL;
+             }
+             break;
+@@ -408,7 +408,7 @@ void fn_802069E8(Unk80206DF4File *file) {
+                     Unk8020D250Textures *textures = (Unk8020D250Textures *)entry->mData;
+                     u32 textureCount = textures->mCount;
+                     u32 i = 0;
+-                    GStexture **texture = textures->mTextures;
++                    GStexture *FILE_PTR *texture = textures->mTextures;
+                     while (i < textureCount) {
+                         if (*texture != NULL) {
+                             (*texture)->fn_8023E2D0();
+diff --git a/src/.unsorted/80207C4C.cpp b/src/.unsorted/80207C4C.cpp
+index 6b6448de..d6078c7f 100644
+--- a/src/.unsorted/80207C4C.cpp
++++ b/src/.unsorted/80207C4C.cpp
+@@ -97,7 +97,7 @@ static inline f32 getCurveValueOrTime(Unk80211564Curve *curve, f32 time) {
+ }
+ 
+ // Finds the position of a new particle, and the direction that it has from the middle of the shape.
+-void fn_80207C4C(GSvec *position, GSvec *direction, Unk80207C4CShape *shape, Unk80211564Curve **curves, f32 time) {
++void fn_80207C4C(GSvec *position, GSvec *direction, Unk80207C4CShape *shape, Unk80211564Curve *FILE_PTR *curves, f32 time) {
+     GSvec line;
+     GSquat rotation;
+     switch (shape->mFlags & 3) {
+@@ -217,7 +217,7 @@ void fn_80207C4C(GSvec *position, GSvec *direction, Unk80207C4CShape *shape, Unk
+ }
+ 
+ // Finds the velocity of a new particle.
+-void fn_80208650(GSvec *velocity, GSvec *direction, Unk80207C4CShape *shape, Unk80211564Curve **curves, f32 time) {
++void fn_80208650(GSvec *velocity, GSvec *direction, Unk80207C4CShape *shape, Unk80211564Curve *FILE_PTR *curves, f32 time) {
+     switch (shape->mFlags & 2) {
+         case 0: {
+             Unk80207C4CCone *cone = static_cast<Unk80207C4CCone *>(shape);
+diff --git a/src/.unsorted/80219E48.cpp b/src/.unsorted/80219E48.cpp
+index 74681fda..6eba9dd5 100644
+--- a/src/.unsorted/80219E48.cpp
++++ b/src/.unsorted/80219E48.cpp
+@@ -158,7 +158,7 @@ BOOL Unk80219E48::fn_8021A254(Unk80219E48File *file) {
+         Unk80211A04 *element = &mElements[i];
+         element->mData = (Unk80211A04Data *)((u8 *)file + offsets[i]);
+         data = element->mData;
+-        element->mFrames = (Unk80211A04Frame **)((u8 *)file + (u32)data->mFrames);
++        element->mFrames = (Unk80211A04Frame *FILE_PTR *)((u8 *)file + (u32)data->mFrames);
+         for (j = 0; j < element->mData->mFrameCount; j++) {
+             Unk80211A04Frame *frame = (Unk80211A04Frame *)((u8 *)file + (u32)element->mFrames[j]);
+             element->mFrames[j] = frame;
+diff --git a/src/.unsorted/80250F18.cpp b/src/.unsorted/80250F18.cpp
+index 01243ad4..d872913d 100644
+--- a/src/.unsorted/80250F18.cpp
++++ b/src/.unsorted/80250F18.cpp
+@@ -245,13 +245,13 @@ s16 Unk80250F18::fn_80251268(Unk80250F18_04 *layout,
+ 
+ // TODO Name: relocates a node and its children
+ void Unk80250F18::fn_802519F4(Unk802519F4 *node, Unk80250F18_04 *layout) {
+-    if (node->_8 != NULL && (u32)node->_8 < 0x80000000) {
++    if (node->_8 != NULL && !FILE_IS_ADDRESS(node->_8)) {
+         node->_8 = relocate(node->_8, layout);
+     }
+-    if (node->_C != NULL && (u32)node->_C < 0x80000000) {
++    if (node->_C != NULL && !FILE_IS_ADDRESS(node->_C)) {
+         node->_C = relocate(node->_C, layout);
+     }
+-    if (node->_10 != NULL && (u32)node->_10 < 0x80000000) {
++    if (node->_10 != NULL && !FILE_IS_ADDRESS(node->_10)) {
+         node->_10 = relocate(node->_10, layout);
+     }
+     for (u16 i = 0; i < node->_6; i++) {

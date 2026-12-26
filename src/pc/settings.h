@@ -1,0 +1,20 @@
+#pragma once
+struct Settings {
+  int aspect = 0;          // width of the picture in hundredths of its height; 0 = like the window
+  int resolution = 0;      // height of the picture in steps of the Wii's 480 lines; 0 = as large as the window
+  int fps = 60;            // pictures per second, 0 = as many as possible
+  int antialiasing = 4;    // samples per pixel: 1 or 4
+  int sharp_textures = 16; // anisotropic filter, 1 to 16
+  int sharp_text = 1;      // letters drawn anew in the resolution of the picture
+  int fullscreen = 0;
+  int vsync = 1;
+  int fps_counter = 0;     // shows the pictures per second in the corner
+  int speedup = 3;         // how many times faster the game runs with the speed-up button
+  int speedup_hold = 1;    // 1 = as long as the button is held, 0 = each press switches it
+};
+// From pbr-recomp.ini, which is made on the first start. Tests do not read it: they take the console's own values.
+// An environment variable with the name in capitals comes first in both.
+const Settings& settings();
+bool settings_vsync(); // whether to wait for the screen: never with unlimited pictures
+void settings_change(const char* name, int value); // at once where that is possible, and in the file
+void menu_settings_changed();                      // in menu.cpp

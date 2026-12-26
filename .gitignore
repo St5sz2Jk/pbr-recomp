@@ -1,0 +1,17 @@
+# Decomp and Aurora checkouts, builds and everything that comes from the disc live here
+/work/
+/local.env
+/local-*.env
+/disc/
+# Never commit game data or pictures made from it
+*.fsys
+*.rvz
+*.iso
+*.dol
+*.sdr
+*.png
+*.ppm
+*.o
+*.a
+__pycache__/
+/mods/

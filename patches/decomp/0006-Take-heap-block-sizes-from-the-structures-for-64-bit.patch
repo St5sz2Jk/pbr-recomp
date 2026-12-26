@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:38:18 -0500
+Subject: [PATCH] Take heap block sizes from the structures, for 64-bit
+ pointers
+
+---
+ libs/RVL_SDK/src/mem/mem_expHeap.c | 16 ++++++++--------
+ 1 file changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/libs/RVL_SDK/src/mem/mem_expHeap.c b/libs/RVL_SDK/src/mem/mem_expHeap.c
+index 74851faa..ab88be33 100644
+--- a/libs/RVL_SDK/src/mem/mem_expHeap.c
++++ b/libs/RVL_SDK/src/mem/mem_expHeap.c
+@@ -132,7 +132,7 @@ static inline MEMHeapHandle InitExpHeap_(MEMHeapHandle heap, void* end, u16 opt)
+     MEMiExpHeapMBlockHead* block;
+     MEMiExpHeapHead* ext = GetExpHeapHeadPtrFromHeapHead_(heap);
+ 
+-    MEMiInitHeapHead(heap, 'EXPH', AddU32ToPtr(ext, 0x14), end, opt);
++    MEMiInitHeapHead(heap, 'EXPH', AddU32ToPtr(ext, sizeof(MEMiExpHeapHead)), end, opt);
+     ext->groupID = 0;
+     ext->attribute.val = 0;
+     SetAllocMode_(ext, 0);
+@@ -161,13 +161,13 @@ static void* AllocUsedBlockFromFreeBlock_(MEMiExpHeapHead* ext, MEMiExpHeapMBloc
+ 
+     prev = RemoveMBlock_(&ext->freeBlocks, block);
+ 
+-    if (GetOffsetFromPtr(region0.start, region0.end) < 0x14) {
++    if (GetOffsetFromPtr(region0.start, region0.end) < sizeof(MEMiExpHeapMBlockHead) + 4) {
+         region0.end = region0.start;
+     } else {
+         prev = InsertMBlock_(&ext->freeBlocks, InitFreeMBlock_(&region0), prev);
+     }
+ 
+-    if (GetOffsetFromPtr(region1.start, region1.end) < 0x14) {
++    if (GetOffsetFromPtr(region1.start, region1.end) < sizeof(MEMiExpHeapMBlockHead) + 4) {
+         region1.start = region1.end;
+     } else {
+         InsertMBlock_(&ext->freeBlocks, InitFreeMBlock_(&region1), prev);
+@@ -296,10 +296,10 @@ static BOOL RecycleRegion_(MEMiExpHeapHead* ext, Region* initialRegion) {
+ }
+ 
+ MEMHeapHandle MEMCreateExpHeapEx(void* startAddress, u32 size, u16 opt) {
+-    void* end = MEM_PTR_ROUNDDOWN(GetUIntPtr(AddU32ToPtr(startAddress, size)), 4);
+-    void* start = MEM_PTR_ROUNDUP(GetUIntPtr(startAddress), 4);
++    void* end = MEM_PTR_ROUNDDOWN(GetUIntPtr(AddU32ToPtr(startAddress, size)), sizeof(void*));
++    void* start = MEM_PTR_ROUNDUP(GetUIntPtr(startAddress), sizeof(void*));
+ 
+-    if (GetUIntPtr(start) > GetUIntPtr(end) || GetOffsetFromPtr(start, end) < 0x64) {
++    if (GetUIntPtr(start) > GetUIntPtr(end) || GetOffsetFromPtr(start, end) < sizeof(MEMiHeapHead) + sizeof(MEMiExpHeapHead) + sizeof(MEMiExpHeapMBlockHead) + 4) {
+         return NULL;
+     }
+ 
+@@ -317,7 +317,7 @@ void* MEMAllocFromExpHeapEx(MEMHeapHandle heap, u32 size, int align) {
+     if (size == 0) {
+         size = 1;
+     }
+-    size = MEM_ROUNDUP(size, 4);
++    size = MEM_ROUNDUP(size, sizeof(void*));
+ 
+     LockHeap(heap);
+     if (align >= 0) {
+@@ -333,7 +333,7 @@ u32 MEMResizeForMBlockExpHeap(MEMHeapHandle heap, void* block, u32 size) {
+     MEMiExpHeapHead* ext = GetExpHeapHeadPtrFromHandle_(heap);
+     MEMiExpHeapMBlockHead* head = GetMBlockHeadPtr_(block);
+ 
+-    size = MEM_ROUNDUP(size, 4);
++    size = MEM_ROUNDUP(size, sizeof(void*));
+     if (size == head->blockSize) {
+         return size;
+     }

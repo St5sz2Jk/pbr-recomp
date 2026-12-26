@@ -1,0 +1,8 @@
+# file (in the disc folder) | animation | frame | what it is
+pkx_025/07E50400 0 40 Pikachu, waiting
+pkx_025/07E60400 9 12 shiny Pikachu, running
+pkx_025/1C510400 7 90 Pikachu, second model, damaged
+pkx_006/07D20400 0 40 Charizard (textures share pixels; particle node)
+pkx_094/082B0400 3 40 Gengar
+pkx_130/084F0400 1 60 Gyarados
+pkx_448/09770400 3 40 Lucario

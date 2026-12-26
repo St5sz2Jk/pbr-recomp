@@ -1,0 +1,79 @@
+#include "settings.h"
+#include "platform.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+extern "C" int demo_env(const char* name, int other);
+namespace {
+const char* const kFile = "pbr-recomp.ini";
+struct Entry { const char* name; int Settings::*value; int least, most; const char* help; };
+const Entry kEntries[] = {
+  {"resolution", &Settings::resolution, 0, 9, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on"},
+  {"aspect", &Settings::aspect, 0, 356, "shape of the picture: 0 = like the window, 133 = 4:3 as on the Wii, 160 = 16:10, 178 = 16:9, 239 = 21:9, 356 = 32:9"},
+  {"fps", &Settings::fps, 0, 480, "60 as on the Wii, or more, for example 120, 144, 180 or 240. 0 = unlimited, without vsync. With vsync there are never more than the screen can show"},
+  {"antialiasing", &Settings::antialiasing, 1, 4, "smooth edges: 1 = off, 4 = on"},
+  {"sharp_textures", &Settings::sharp_textures, 1, 16, "ground and walls seen from the side: 1 = as on the Wii, 16 = sharpest"},
+  {"sharp_text", &Settings::sharp_text, 0, 1, "1 = text in the resolution of the picture, 0 = the letters of the Wii"},
+  {"fullscreen", &Settings::fullscreen, 0, 1, "1 = start in full screen. F11 changes it while playing"},
+  {"vsync", &Settings::vsync, 0, 1, "1 = no torn pictures"},
+  {"fps_counter", &Settings::fps_counter, 0, 1, "1 = shows the pictures per second in the corner"},
+  {"speedup", &Settings::speedup, 2, 10, "how many times faster the game runs with the speed-up button (Tab)"},
+  {"speedup_hold", &Settings::speedup_hold, 0, 1, "1 = faster as long as the button is held, 0 = each press switches it on or off"},
+};
+void set(Settings& s, const Entry& e, const char* text) {
+  char* end; // of the number
+  const long v = strtol(text, &end, 10);
+  if (end == text) { fprintf(stderr, "%s: \"%s\" is not a number\n", e.name, text); return; }
+  s.*e.value = std::clamp<long>(v, e.least, e.most);
+  if (s.*e.value != v) fprintf(stderr, "%s: %ld is not possible, using %d\n", e.name, v, s.*e.value);
+}
+Settings sFile; // without what came from the environment
+void read(Settings& s) {
+  FILE* f = fopen(kFile, "r");
+  if (!f) return;
+  char line[512], name[64], value[64];
+  while (fgets(line, sizeof(line), f)) {
+    if (line[strspn(line, " \t\r\n")] == '#' || sscanf(line, " %63[a-z_] = %63s", name, value) != 2) continue;
+    const Entry* found = nullptr;
+    for (const Entry& e : kEntries) if (!strcmp(e.name, name)) found = &e;
+    if (found) set(s, *found, value); else fprintf(stderr, "%s: there is no setting \"%s\"\n", kFile, name);
+  }
+  fclose(f);
+}
+void write(const Settings& s, const char* mode) {
+  FILE* f = fopen(kFile, mode);
+  if (!f) { if (*mode == 'w' && !mode[1]) fprintf(stderr, "%s could not be written\n", kFile); return; }
+  fprintf(f, "# Settings of pbr-recomp. The menu in the game (F1) changes them too; changes made here count from the next start on. Delete this file to get the first ones back.\n");
+  for (const Entry& e : kEntries) fprintf(f, "\n# %s\n%s = %d\n", e.help, e.name, s.*e.value);
+  fclose(f);
+}
+Settings load() {
+  Settings s;
+  if (getenv("SHOT")) { s.resolution = s.antialiasing = s.sharp_textures = 1; s.vsync = 0; s.aspect = 133; }
+  else { write(s, "wx"); read(s); } // "wx": only if there is none
+  sFile = s;
+  for (const Entry& e : kEntries) {
+    std::string name = e.name;
+    for (char& c : name) c = c >= 'a' && c <= 'z' ? c - 32 : c;
+    if (const char* v = getenv(name.c_str())) set(s, e, v);
+  }
+  if (s.fps && s.fps < 60) s.fps = 60;
+  if (s.antialiasing != 4) s.antialiasing = 1; // the graphics interface has no other steps
+  return s;
+}
+}
+static Settings& current() { static Settings s = load(); return s; }
+const Settings& settings() { return current(); }
+bool settings_vsync() { return settings().vsync && settings().fps; }
+void settings_change(const char* name, int value) {
+  for (const Entry& e : kEntries) if (!strcmp(e.name, name)) current().*e.value = sFile.*e.value = std::clamp(value, e.least, e.most);
+  if (!getenv("SHOT")) write(sFile, "w");
+  menu_settings_changed();
+}
+extern "C" int pc_refresh_rate(void) {
+  static const int from = demo_env("FPS_FROM", 0); // tests: 60 until this frame of the game
+  if (from && pc_frame_number() < from) return 60;
+  return pc_speed() > 1 ? 60 : settings().fps ? settings().fps : 960;
+} // sped up, every picture is a step of the game

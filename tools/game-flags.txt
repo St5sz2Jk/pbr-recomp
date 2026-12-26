@@ -1,0 +1,6 @@
+-m64 -fms-extensions -fno-pic -O0 -g -w -nostdinc
+-fno-strict-aliasing -fwrapv -fno-builtin -fno-access-control -ffunction-sections -fdata-sections
+-ferror-limit=0 -fno-color-diagnostics
+-Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-error=address-of-temporary
+-DNDEBUG=1 -DVERSION_RPBP01 -DBUILD_VERSION=0 -DPBR_PC
+-Iinclude -Ilibs/MSL/include -Ilibs/MSL_C/include -Ilibs/RVL_SDK/include -Ilibs/Runtime/include -Ilibs/RevoEX/include -Ilibs/nw4r/include -Ilibs/homebuttonMiniLib/include

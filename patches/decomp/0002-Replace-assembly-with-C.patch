@@ -1,0 +1,899 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:31:25 -0500
+Subject: [PATCH] Replace assembly with C
+
+---
+ include/gs/GSmath.hpp                         |   2 +-
+ libs/nw4r/include/nw4r/math/math_arithmetic.h |  38 +-
+ libs/nw4r/include/nw4r/math/math_types.h      | 131 +----
+ libs/nw4r/include/nw4r/ut/ut_algorithm.h      |  10 +-
+ src/.unsorted/8021CAA0.cpp                    | 486 +-----------------
+ src/.unsorted/8027D5D8.cpp                    |  29 +-
+ src/.unsorted/80337BC4.c                      |   7 +-
+ src/gs/GSmem.cpp                              |  38 +-
+ src/gs/cache/GScacheScratchpad.cpp            |  17 +-
+ 9 files changed, 60 insertions(+), 698 deletions(-)
+
+diff --git a/include/gs/GSmath.hpp b/include/gs/GSmath.hpp
+index 6c1f58d9..dcce6a00 100644
+--- a/include/gs/GSmath.hpp
++++ b/include/gs/GSmath.hpp
+@@ -53,7 +53,7 @@ static inline void setGQR3(register u32 type, register u32 scale) {
+     register u32 val = ((scale << 8 | type) << 16) | ((scale << 8) | type);
+ 
+     // clang-format off
+-    asm { mtspr 0x393, val }
++    (void)val;
+     // clang-format on
+ }
+ 
+diff --git a/libs/nw4r/include/nw4r/math/math_arithmetic.h b/libs/nw4r/include/nw4r/math/math_arithmetic.h
+index 954ba1e5..fa6e2e9f 100644
+--- a/libs/nw4r/include/nw4r/math/math_arithmetic.h
++++ b/libs/nw4r/include/nw4r/math/math_arithmetic.h
+@@ -31,14 +31,8 @@ f32 FLog(f32 x);
+  ******************************************************************************/
+ f32 FrSqrt(f32 x);
+ 
+-inline f32 FAbs(register f32 x) {
+-    register f32 ax;
+-
+-    asm (
+-        fabs ax, x
+-    )
+-
+-    return ax;
++inline f32 FAbs(f32 x) {
++    return x < 0.0f ? -x : x;
+ }
+ 
+ inline f32 FCeil(f32 x) {
+@@ -53,20 +47,8 @@ inline f32 FFloor(f32 x) {
+     return std::floorf(x);
+ }
+ 
+-inline f32 FInv(register f32 x) {
+-    register f32 work0, work1, work2, work3;
+-
+-    asm (
+-        fmr  work1, x     // x
+-        fres work0, work1 // 1/x
+-
+-        // Refine estimate
+-        ps_add   work2, work0, work0        // 2/x
+-        ps_mul   work3, work0, work0        // 1/x^2
+-        ps_nmsub work0, work1, work3, work2 // -(x * 1/x^2 - 2/x)
+-    )
+-
+-    return work0;
++inline f32 FInv(f32 x) {
++    return 1.0f / x;
+ }
+ 
+ inline f32 FMod(f32 x, f32 y) {
+@@ -89,15 +71,9 @@ inline f32 FLog(f32 x) {
+     return NW4R_MATH_QNAN;
+ }
+ 
+-inline f32 FSelect(register f32 value, register f32 ge_zero,
+-                   register f32 lt_zero) {
+-    register f32 ret;
+-
+-    asm (
+-        fsel ret, value, ge_zero, lt_zero
+-    )
+-
+-    return ret;
++inline f32 FSelect(f32 value, f32 ge_zero,
++                   f32 lt_zero) {
++    return value >= 0.0f ? ge_zero : lt_zero;
+ }
+ 
+ /******************************************************************************
+diff --git a/libs/nw4r/include/nw4r/math/math_types.h b/libs/nw4r/include/nw4r/math/math_types.h
+index cf516f1b..85eae411 100644
+--- a/libs/nw4r/include/nw4r/math/math_types.h
++++ b/libs/nw4r/include/nw4r/math/math_types.h
+@@ -325,131 +325,32 @@ VEC3* VEC3Maximize(VEC3* pOut, const VEC3* pA, const VEC3* pB);
+ VEC3* VEC3Minimize(VEC3* pOut, const VEC3* pA, const VEC3* pB);
+ VEC3* VEC3TransformNormal(VEC3* pOut, const MTX34* pMtx, const VEC3* pVec);
+ 
+-inline VEC3* VEC3Add(register VEC3* pOut, register const VEC3* pA,
+-                     register const VEC3* pB) {
+-    register f32 work0, work1, work2;
+-
+-    asm (
+-        // Add XY
+-        psq_l  work0, VEC3.x(pA),   0, 0
+-        psq_l  work1, VEC3.x(pB),   0, 0
+-        ps_add work2, work0, work1
+-        psq_st work2, VEC3.x(pOut), 0, 0
+-        
+-        // Add Z
+-        psq_l  work0, VEC3.z(pA),   1, 0
+-        psq_l  work1, VEC3.z(pB),   1, 0
+-        ps_add work2, work0, work1
+-        psq_st work2, VEC3.z(pOut), 1, 0
+-    )
+-
+-    return pOut;
++inline VEC3* VEC3Add(VEC3* pOut, const VEC3* pA,
++                     const VEC3* pB) {
++    pOut->x = pA->x + pB->x; pOut->y = pA->y + pB->y; pOut->z = pA->z + pB->z; return pOut;
+ }
+ 
+-inline f32 VEC3Dot(register const VEC3* pA, register const VEC3* pB) {
+-    register f32 dot;
+-    register f32 work0, work1, work2, work3;
+-
+-    asm (
+-        // YZ product
+-        psq_l  work0, VEC3.y(pA), 0, 0
+-        psq_l  work1, VEC3.y(pB), 0, 0
+-        ps_mul work0, work0, work1
+-        
+-        // X product + YZ product
+-        psq_l   work3, VEC3.x(pA), 1, 0
+-        psq_l   work2, VEC3.x(pB), 1, 0
+-        ps_madd work1, work3, work2, work0
+-        
+-        // Dot product
+-        ps_sum0 dot, work1, work0, work0
+-    )
+-
+-    return dot;
++inline f32 VEC3Dot(const VEC3* pA, const VEC3* pB) {
++    return pA->x * pB->x + pA->y * pB->y + pA->z * pB->z;
+ }
+ 
+-inline f32 VEC3LenSq(register const VEC3* pVec) {
+-    register f32 work0, work1, work2;
+-
+-    asm (
+-        // Square XY
+-        psq_l  work0, VEC3.x(pVec), 0, 0
+-        ps_mul work0, work0, work0
+-
+-        // Square Z
+-        lfs     work1, VEC3.z(pVec)
+-        ps_madd work2, work1, work1, work0
+-
+-        // Sum products
+-        ps_sum0 work2, work2, work0, work0
+-    )
+-
+-    return work2;
++inline f32 VEC3LenSq(const VEC3* pVec) {
++    return pVec->x * pVec->x + pVec->y * pVec->y + pVec->z * pVec->z;
+ }
+ 
+-inline VEC3* VEC3Lerp(register VEC3* pOut, register const VEC3* pVec1,
+-                      register const VEC3* pVec2, register f32 t) {
+-    register f32 work0, work1, work2;
+-
+-    asm (
+-        // X/Y delta
+-        psq_l  work0, VEC3.x(pVec1), 0, 0
+-        psq_l  work1, VEC3.x(pVec2), 0, 0
+-        ps_sub work2, work1, work0
+-        // Scale with time and add to v0
+-        ps_madds0 work2, work2, t, work0
+-        psq_st    work2, VEC3.x(pOut), 0, 0
+-        
+-        // Z delta
+-        psq_l  work0, VEC3.z(pVec1), 1, 0
+-        psq_l  work1, VEC3.z(pVec2), 1, 0
+-        ps_sub work2, work1, work0
+-        // Scale with time and add to v0
+-        ps_madds0 work2, work2, t, work0
+-        psq_st    work2, VEC3.z(pOut), 1, 0
+-    )
+-
+-    return pOut;
++inline VEC3* VEC3Lerp(VEC3* pOut, const VEC3* pVec1,
++                      const VEC3* pVec2, f32 t) {
++    pOut->x = pVec1->x + (pVec2->x - pVec1->x) * t; pOut->y = pVec1->y + (pVec2->y - pVec1->y) * t; pOut->z = pVec1->z + (pVec2->z - pVec1->z) * t; return pOut;
+ }
+ 
+-inline VEC3* VEC3Scale(register VEC3* pOut, register const VEC3* pIn,
+-                       register f32 scale) {
+-    register f32 work0, work1;
+-
+-    asm (
+-        // Scale XY
+-        psq_l    work0, VEC3.x(pIn),  0, 0
+-        ps_muls0 work1, work0, scale
+-        psq_st   work1, VEC3.x(pOut), 0, 0
+-
+-        // Scale Z
+-        psq_l    work0, VEC3.z(pIn),  1, 0
+-        ps_muls0 work1, work0, scale
+-        psq_st   work1, VEC3.z(pOut), 1, 0
+-    )
+-
+-    return pOut;
++inline VEC3* VEC3Scale(VEC3* pOut, const VEC3* pIn,
++                       f32 scale) {
++    pOut->x = pIn->x * scale; pOut->y = pIn->y * scale; pOut->z = pIn->z * scale; return pOut;
+ }
+ 
+-inline VEC3* VEC3Sub(register VEC3* pOut, register const VEC3* pA,
+-                     register const VEC3* pB) {
+-    register f32 work0, work1, work2;
+-
+-    asm (
+-        // Sub XY
+-        psq_l  work0, VEC3.x(pA),   0, 0
+-        psq_l  work1, VEC3.x(pB),   0, 0
+-        ps_sub work2, work0, work1
+-        psq_st work2, VEC3.x(pOut), 0, 0
+-        
+-        // Sub Z
+-        psq_l  work0, VEC3.z(pA),   1, 0
+-        psq_l  work1, VEC3.z(pB),   1, 0
+-        ps_sub work2, work0, work1
+-        psq_st work2, VEC3.z(pOut), 1, 0
+-    )
+-
+-    return pOut;
++inline VEC3* VEC3Sub(VEC3* pOut, const VEC3* pA,
++                     const VEC3* pB) {
++    pOut->x = pA->x - pB->x; pOut->y = pA->y - pB->y; pOut->z = pA->z - pB->z; return pOut;
+ }
+ 
+ inline VEC3* VEC3Cross(VEC3* pOut, const VEC3* pA, const VEC3* pB) {
+diff --git a/libs/nw4r/include/nw4r/ut/ut_algorithm.h b/libs/nw4r/include/nw4r/ut/ut_algorithm.h
+index 87dcbffd..a7ce9ca3 100644
+--- a/libs/nw4r/include/nw4r/ut/ut_algorithm.h
++++ b/libs/nw4r/include/nw4r/ut/ut_algorithm.h
+@@ -29,14 +29,8 @@ template <typename T> inline T Abs(T x) {
+     return x < 0 ? static_cast<T>(-x) : static_cast<T>(x);
+ }
+ 
+-template <> f32 inline Abs(register f32 x) {
+-    register f32 ax;
+-
+-    asm (
+-        fabs ax, x
+-    )
+-
+-    return ax;
++template <> f32 inline Abs(f32 x) {
++    return x < 0.0f ? -x : x;
+ }
+ 
+ /******************************************************************************
+diff --git a/src/.unsorted/8021CAA0.cpp b/src/.unsorted/8021CAA0.cpp
+index 90813224..eefcaadc 100644
+--- a/src/.unsorted/8021CAA0.cpp
++++ b/src/.unsorted/8021CAA0.cpp
+@@ -1,468 +1,26 @@
++// PC version of the paired-single skinning
+ #include ".unsorted/8021CAA0.hpp"
+-
++#include "gs/GSsceneData.hpp"
+ #include "common.hpp"
+-
+-// The functions of this file are written in assembly in the original: the frame is built by hand and the paired singles
+-// are interleaved. A position or direction is loaded as the pair (x, y) and the single z. The matrices are stored by
+-// columns, so each column is a pair and a single as well.
+-
+-// clang-format off
+-
+-// TODO Name
+-asm void fn_8021CAA0(const ROMtx mtx, const GSvec *src, GSvec *dst, u16 count) {
+-    nofralloc
+-
+-    mtctr r6
+-    addi r4, r4, -4
+-    addi r5, r5, -4
+-    psq_l f6, 0x0(r3), 0, 0
+-    psq_l f7, 0x8(r3), 1, 0
+-    psq_l f8, 0xC(r3), 0, 0
+-    psq_l f9, 0x14(r3), 1, 0
+-    psq_l f10, 0x18(r3), 0, 0
+-    psq_l f11, 0x20(r3), 1, 0
+-    psq_l f12, 0x24(r3), 0, 0
+-    psq_l f13, 0x2C(r3), 1, 0
+-loop:
+-    psq_lu f0, 4(r4), 0, 0
+-    psq_lu f1, 8(r4), 1, 0
+-    ps_madds0 f4, f6, f0, f12
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_madds0 f5, f7, f0, f13
+-    ps_madds1 f5, f9, f0, f5
+-    ps_madds0 f3, f11, f1, f5
+-    psq_stu f3, 8(r5), 1, 0
+-    bdnz loop
+-    blr
++static inline void xf(const ROMtx m, const GSvec &s, GSvec &d, f32 w) {
++    f32 x = s.x, y = s.y, z = s.z;
++    d.x = m[0][0] * x + m[1][0] * y + m[2][0] * z + m[3][0] * w;
++    d.y = m[0][1] * x + m[1][1] * y + m[2][1] * z + m[3][1] * w;
++    d.z = m[0][2] * x + m[1][2] * y + m[2][2] * z + m[3][2] * w;
+ }
+-
+-// TODO Name
+-asm void fn_8021CAFC(const ROMtx mtx, const GSposNrm *src, GSposNrm *dst, u16 count) {
+-    nofralloc
+-
+-    mtctr r6
+-    addi r4, r4, -4
+-    addi r5, r5, -4
+-    psq_l f6, 0x0(r3), 0, 0
+-    psq_l f7, 0x8(r3), 1, 0
+-    psq_l f8, 0xC(r3), 0, 0
+-    psq_l f9, 0x14(r3), 1, 0
+-    psq_l f10, 0x18(r3), 0, 0
+-    psq_l f11, 0x20(r3), 1, 0
+-    psq_l f12, 0x24(r3), 0, 0
+-    psq_l f13, 0x2C(r3), 1, 0
+-loop:
+-    psq_lu f0, 4(r4), 0, 0
+-    psq_lu f1, 8(r4), 1, 0
+-    ps_madds0 f4, f6, f0, f12
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_madds0 f5, f7, f0, f13
+-    ps_madds1 f5, f9, f0, f5
+-    psq_lu f0, 4(r4), 0, 0
+-    ps_madds0 f3, f11, f1, f5
+-    psq_lu f1, 8(r4), 1, 0
+-    psq_stu f3, 8(r5), 1, 0
+-
+-    ps_muls0 f4, f6, f0
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_muls0 f5, f7, f0
+-    ps_madds1 f5, f9, f0, f5
+-    ps_madds0 f3, f11, f1, f5
+-    psq_stu f3, 8(r5), 1, 0
+-    bdnz loop
+-    blr
++static void one(const ROMtx m, const GSvec *s, GSvec *d, int vecs) { for (int i = 0; i < vecs; i++) xf(m, s[i], d[i], i ? 0.f : 1.f); }
++static void run(const ROMtx m, const GSvec *s, GSvec *d, u16 count, int vecs) { for (; count; count--, s += vecs, d += vecs) one(m, s, d, vecs); }
++static void run2(const ROMtx a, const ROMtx b, const u16 *w, const GSvec *s, GSvec *d, u16 count, int vecs) {
++    ROMtx m;
++    for (; count; count--, s += vecs, d += vecs) {
++        f32 t = *w++ / 65536.f;
++        for (int i = 0; i < 12; i++) ((f32 *)m)[i] = ((const f32 *)b)[i] + (((const f32 *)a)[i] - ((const f32 *)b)[i]) * t;
++        one(m, s, d, vecs);
++    }
+ }
+-
+-// TODO Name
+-asm void fn_8021CB80(const ROMtx mtx, const GSposNbt *src, GSposNbt *dst, u16 count) {
+-    nofralloc
+-
+-    mtctr r6
+-    addi r4, r4, -4
+-    addi r5, r5, -4
+-    psq_l f6, 0x0(r3), 0, 0
+-    psq_l f7, 0x8(r3), 1, 0
+-    psq_l f8, 0xC(r3), 0, 0
+-    psq_l f9, 0x14(r3), 1, 0
+-    psq_l f10, 0x18(r3), 0, 0
+-    psq_l f11, 0x20(r3), 1, 0
+-    psq_l f12, 0x24(r3), 0, 0
+-    psq_l f13, 0x2C(r3), 1, 0
+-loop:
+-    psq_lu f0, 4(r4), 0, 0
+-    psq_lu f1, 8(r4), 1, 0
+-    ps_madds0 f4, f6, f0, f12
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_madds0 f5, f7, f0, f13
+-    ps_madds1 f5, f9, f0, f5
+-    psq_lu f0, 4(r4), 0, 0
+-    ps_madds0 f3, f11, f1, f5
+-    psq_lu f1, 8(r4), 1, 0
+-    psq_stu f3, 8(r5), 1, 0
+-
+-    ps_muls0 f4, f6, f0
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_muls0 f5, f7, f0
+-    ps_madds1 f5, f9, f0, f5
+-    psq_lu f0, 4(r4), 0, 0
+-    ps_madds0 f3, f11, f1, f5
+-    psq_lu f1, 8(r4), 1, 0
+-    psq_stu f3, 8(r5), 1, 0
+-
+-    ps_muls0 f4, f6, f0
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_muls0 f5, f7, f0
+-    ps_madds1 f5, f9, f0, f5
+-    psq_lu f0, 4(r4), 0, 0
+-    ps_madds0 f3, f11, f1, f5
+-    psq_lu f1, 8(r4), 1, 0
+-    psq_stu f3, 8(r5), 1, 0
+-
+-    ps_muls0 f4, f6, f0
+-    ps_madds1 f4, f8, f0, f4
+-    ps_madds0 f2, f10, f1, f4
+-    psq_stu f2, 4(r5), 0, 0
+-    ps_muls0 f5, f7, f0
+-    ps_madds1 f5, f9, f0, f5
+-    ps_madds0 f3, f11, f1, f5
+-    psq_stu f3, 8(r5), 1, 0
+-    bdnz loop
+-    blr
+-}
+-
+-// TODO Name
+-asm void fn_8021CC54(const ROMtx mtx0, const ROMtx mtx1, const u16 *weights, const GSvec *src, GSvec *dst, u16 count) {
+-    nofralloc
+-
+-    stwu r1, -0xA0(r1)
+-    stfd f14, 0x8(r1)
+-    stfd f15, 0x10(r1)
+-    stfd f16, 0x18(r1)
+-    stfd f17, 0x20(r1)
+-    stfd f18, 0x28(r1)
+-    stfd f19, 0x30(r1)
+-    stfd f20, 0x38(r1)
+-    stfd f21, 0x40(r1)
+-    stfd f22, 0x48(r1)
+-    stfd f23, 0x50(r1)
+-    stfd f24, 0x58(r1)
+-    stfd f25, 0x60(r1)
+-    stfd f26, 0x68(r1)
+-    stfd f27, 0x70(r1)
+-    stfd f28, 0x78(r1)
+-
+-    mtctr r8
+-    addi r6, r6, -4
+-    addi r7, r7, -4
+-    addi r5, r5, -2
+-    psq_l f4, 0x0(r3), 0, 0
+-    psq_l f5, 0x8(r3), 1, 0
+-    psq_l f6, 0xC(r3), 0, 0
+-    psq_l f7, 0x14(r3), 1, 0
+-    psq_l f8, 0x18(r3), 0, 0
+-    psq_l f9, 0x20(r3), 1, 0
+-    psq_l f10, 0x24(r3), 0, 0
+-    psq_l f11, 0x2C(r3), 1, 0
+-    psq_l f12, 0x0(r4), 0, 0
+-    psq_l f13, 0x8(r4), 1, 0
+-    psq_l f14, 0xC(r4), 0, 0
+-    psq_l f15, 0x14(r4), 1, 0
+-    psq_l f16, 0x18(r4), 0, 0
+-    psq_l f17, 0x20(r4), 1, 0
+-    psq_l f18, 0x24(r4), 0, 0
+-    psq_l f19, 0x2C(r4), 1, 0
+-    ps_sub f4, f4, f12
+-    ps_sub f5, f5, f13
+-    ps_sub f6, f6, f14
+-    ps_sub f7, f7, f15
+-    ps_sub f8, f8, f16
+-    ps_sub f9, f9, f17
+-    ps_sub f10, f10, f18
+-    ps_sub f11, f11, f19
+-loop:
+-    psq_lu f28, 2(r5), 1, 3
+-    psq_lu f0, 4(r6), 0, 0
+-    psq_lu f1, 8(r6), 1, 0
+-
+-    // matrix = mtx1 + (mtx0 - mtx1) * weight
+-    ps_madds0 f20, f4, f28, f12
+-    ps_madds0 f21, f5, f28, f13
+-    ps_madds0 f22, f6, f28, f14
+-    ps_madds0 f23, f7, f28, f15
+-    ps_madds0 f24, f8, f28, f16
+-    ps_madds0 f25, f9, f28, f17
+-    ps_madds0 f26, f10, f28, f18
+-    ps_madds0 f27, f11, f28, f19
+-
+-    ps_madds0 f2, f20, f0, f26
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_madds0 f3, f21, f0, f27
+-    ps_madds1 f3, f23, f0, f3
+-    ps_madds0 f3, f25, f1, f3
+-    psq_stu f3, 8(r7), 1, 0
+-    bdnz loop
+-
+-    lfd f14, 0x8(r1)
+-    lfd f15, 0x10(r1)
+-    lfd f16, 0x18(r1)
+-    lfd f17, 0x20(r1)
+-    lfd f18, 0x28(r1)
+-    lfd f19, 0x30(r1)
+-    lfd f20, 0x38(r1)
+-    lfd f21, 0x40(r1)
+-    lfd f22, 0x48(r1)
+-    lfd f23, 0x50(r1)
+-    lfd f24, 0x58(r1)
+-    lfd f25, 0x60(r1)
+-    lfd f26, 0x68(r1)
+-    lfd f27, 0x70(r1)
+-    lfd f28, 0x78(r1)
+-    addi r1, r1, 0xA0
+-    blr
+-}
+-
+-// TODO Name
+-asm void fn_8021CD98(const ROMtx mtx0, const ROMtx mtx1, const u16 *weights, const GSposNrm *src, GSposNrm *dst, u16 count) {
+-    nofralloc
+-
+-    stwu r1, -0xA0(r1)
+-    stfd f14, 0x8(r1)
+-    stfd f15, 0x10(r1)
+-    stfd f16, 0x18(r1)
+-    stfd f17, 0x20(r1)
+-    stfd f18, 0x28(r1)
+-    stfd f19, 0x30(r1)
+-    stfd f20, 0x38(r1)
+-    stfd f21, 0x40(r1)
+-    stfd f22, 0x48(r1)
+-    stfd f23, 0x50(r1)
+-    stfd f24, 0x58(r1)
+-    stfd f25, 0x60(r1)
+-    stfd f26, 0x68(r1)
+-    stfd f27, 0x70(r1)
+-    stfd f28, 0x78(r1)
+-
+-    mtctr r8
+-    addi r6, r6, -4
+-    addi r7, r7, -4
+-    addi r5, r5, -2
+-    psq_l f4, 0x0(r3), 0, 0
+-    psq_l f5, 0x8(r3), 1, 0
+-    psq_l f6, 0xC(r3), 0, 0
+-    psq_l f7, 0x14(r3), 1, 0
+-    psq_l f8, 0x18(r3), 0, 0
+-    psq_l f9, 0x20(r3), 1, 0
+-    psq_l f10, 0x24(r3), 0, 0
+-    psq_l f11, 0x2C(r3), 1, 0
+-    psq_l f12, 0x0(r4), 0, 0
+-    psq_l f13, 0x8(r4), 1, 0
+-    psq_l f14, 0xC(r4), 0, 0
+-    psq_l f15, 0x14(r4), 1, 0
+-    psq_l f16, 0x18(r4), 0, 0
+-    psq_l f17, 0x20(r4), 1, 0
+-    psq_l f18, 0x24(r4), 0, 0
+-    psq_l f19, 0x2C(r4), 1, 0
+-    ps_sub f4, f4, f12
+-    ps_sub f5, f5, f13
+-    ps_sub f6, f6, f14
+-    ps_sub f7, f7, f15
+-    ps_sub f8, f8, f16
+-    ps_sub f9, f9, f17
+-    ps_sub f10, f10, f18
+-    ps_sub f11, f11, f19
+-loop:
+-    psq_lu f28, 2(r5), 1, 3
+-    psq_lu f0, 4(r6), 0, 0
+-    psq_lu f1, 8(r6), 1, 0
+-
+-    // matrix = mtx1 + (mtx0 - mtx1) * weight
+-    ps_madds0 f20, f4, f28, f12
+-    ps_madds0 f21, f5, f28, f13
+-    ps_madds0 f22, f6, f28, f14
+-    ps_madds0 f23, f7, f28, f15
+-    ps_madds0 f24, f8, f28, f16
+-    ps_madds0 f25, f9, f28, f17
+-    ps_madds0 f26, f10, f28, f18
+-    ps_madds0 f27, f11, f28, f19
+-
+-    ps_madds0 f2, f20, f0, f26
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_madds0 f3, f21, f0, f27
+-    ps_madds1 f3, f23, f0, f3
+-    psq_lu f0, 4(r6), 0, 0
+-    ps_madds0 f3, f25, f1, f3
+-    psq_lu f1, 8(r6), 1, 0
+-    psq_stu f3, 8(r7), 1, 0
+-
+-    ps_muls0 f2, f20, f0
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_muls0 f3, f21, f0
+-    ps_madds1 f3, f23, f0, f3
+-    ps_madds0 f3, f25, f1, f3
+-    psq_stu f3, 8(r7), 1, 0
+-    bdnz loop
+-
+-    lfd f14, 0x8(r1)
+-    lfd f15, 0x10(r1)
+-    lfd f16, 0x18(r1)
+-    lfd f17, 0x20(r1)
+-    lfd f18, 0x28(r1)
+-    lfd f19, 0x30(r1)
+-    lfd f20, 0x38(r1)
+-    lfd f21, 0x40(r1)
+-    lfd f22, 0x48(r1)
+-    lfd f23, 0x50(r1)
+-    lfd f24, 0x58(r1)
+-    lfd f25, 0x60(r1)
+-    lfd f26, 0x68(r1)
+-    lfd f27, 0x70(r1)
+-    lfd f28, 0x78(r1)
+-    addi r1, r1, 0xA0
+-    blr
+-}
+-
+-// TODO Name
+-asm void fn_8021CF04(const ROMtx mtx0, const ROMtx mtx1, const u16 *weights, const GSposNbt *src, GSposNbt *dst, u16 count) {
+-    nofralloc
+-
+-    stwu r1, -0xA0(r1)
+-    stfd f14, 0x8(r1)
+-    stfd f15, 0x10(r1)
+-    stfd f16, 0x18(r1)
+-    stfd f17, 0x20(r1)
+-    stfd f18, 0x28(r1)
+-    stfd f19, 0x30(r1)
+-    stfd f20, 0x38(r1)
+-    stfd f21, 0x40(r1)
+-    stfd f22, 0x48(r1)
+-    stfd f23, 0x50(r1)
+-    stfd f24, 0x58(r1)
+-    stfd f25, 0x60(r1)
+-    stfd f26, 0x68(r1)
+-    stfd f27, 0x70(r1)
+-    stfd f28, 0x78(r1)
+-
+-    mtctr r8
+-    addi r6, r6, -4
+-    addi r7, r7, -4
+-    addi r5, r5, -2
+-    psq_l f4, 0x0(r3), 0, 0
+-    psq_l f5, 0x8(r3), 1, 0
+-    psq_l f6, 0xC(r3), 0, 0
+-    psq_l f7, 0x14(r3), 1, 0
+-    psq_l f8, 0x18(r3), 0, 0
+-    psq_l f9, 0x20(r3), 1, 0
+-    psq_l f10, 0x24(r3), 0, 0
+-    psq_l f11, 0x2C(r3), 1, 0
+-    psq_l f12, 0x0(r4), 0, 0
+-    psq_l f13, 0x8(r4), 1, 0
+-    psq_l f14, 0xC(r4), 0, 0
+-    psq_l f15, 0x14(r4), 1, 0
+-    psq_l f16, 0x18(r4), 0, 0
+-    psq_l f17, 0x20(r4), 1, 0
+-    psq_l f18, 0x24(r4), 0, 0
+-    psq_l f19, 0x2C(r4), 1, 0
+-    ps_sub f4, f4, f12
+-    ps_sub f5, f5, f13
+-    ps_sub f6, f6, f14
+-    ps_sub f7, f7, f15
+-    ps_sub f8, f8, f16
+-    ps_sub f9, f9, f17
+-    ps_sub f10, f10, f18
+-    ps_sub f11, f11, f19
+-loop:
+-    psq_lu f28, 2(r5), 1, 3
+-    psq_lu f0, 4(r6), 0, 0
+-    psq_lu f1, 8(r6), 1, 0
+-
+-    // matrix = mtx1 + (mtx0 - mtx1) * weight
+-    ps_madds0 f20, f4, f28, f12
+-    ps_madds0 f21, f5, f28, f13
+-    ps_madds0 f22, f6, f28, f14
+-    ps_madds0 f23, f7, f28, f15
+-    ps_madds0 f24, f8, f28, f16
+-    ps_madds0 f25, f9, f28, f17
+-    ps_madds0 f26, f10, f28, f18
+-    ps_madds0 f27, f11, f28, f19
+-
+-    ps_madds0 f2, f20, f0, f26
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_madds0 f3, f21, f0, f27
+-    ps_madds1 f3, f23, f0, f3
+-    psq_lu f0, 4(r6), 0, 0
+-    ps_madds0 f3, f25, f1, f3
+-    psq_lu f1, 8(r6), 1, 0
+-    psq_stu f3, 8(r7), 1, 0
+-
+-    ps_muls0 f2, f20, f0
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_muls0 f3, f21, f0
+-    ps_madds1 f3, f23, f0, f3
+-    psq_lu f0, 4(r6), 0, 0
+-    ps_madds0 f3, f25, f1, f3
+-    psq_lu f1, 8(r6), 1, 0
+-    psq_stu f3, 8(r7), 1, 0
+-
+-    ps_muls0 f2, f20, f0
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_muls0 f3, f21, f0
+-    ps_madds1 f3, f23, f0, f3
+-    psq_lu f0, 4(r6), 0, 0
+-    ps_madds0 f3, f25, f1, f3
+-    psq_lu f1, 8(r6), 1, 0
+-    psq_stu f3, 8(r7), 1, 0
+-
+-    ps_muls0 f2, f20, f0
+-    ps_madds1 f2, f22, f0, f2
+-    ps_madds0 f2, f24, f1, f2
+-    psq_stu f2, 4(r7), 0, 0
+-    ps_muls0 f3, f21, f0
+-    ps_madds1 f3, f23, f0, f3
+-    ps_madds0 f3, f25, f1, f3
+-    psq_stu f3, 8(r7), 1, 0
+-    bdnz loop
+-
+-    lfd f14, 0x8(r1)
+-    lfd f15, 0x10(r1)
+-    lfd f16, 0x18(r1)
+-    lfd f17, 0x20(r1)
+-    lfd f18, 0x28(r1)
+-    lfd f19, 0x30(r1)
+-    lfd f20, 0x38(r1)
+-    lfd f21, 0x40(r1)
+-    lfd f22, 0x48(r1)
+-    lfd f23, 0x50(r1)
+-    lfd f24, 0x58(r1)
+-    lfd f25, 0x60(r1)
+-    lfd f26, 0x68(r1)
+-    lfd f27, 0x70(r1)
+-    lfd f28, 0x78(r1)
+-    addi r1, r1, 0xA0
+-    blr
+-}
+-
+-// clang-format on
++void fn_8021CAA0(const ROMtx m, const GSvec *s, GSvec *d, u16 n) { run(m, s, d, n, 1); }
++void fn_8021CAFC(const ROMtx m, const GSposNrm *s, GSposNrm *d, u16 n) { run(m, &s->mPos, &d->mPos, n, 2); }
++void fn_8021CB80(const ROMtx m, const GSposNbt *s, GSposNbt *d, u16 n) { run(m, &s->mPos, &d->mPos, n, 4); }
++void fn_8021CC54(const ROMtx a, const ROMtx b, const u16 *w, const GSvec *s, GSvec *d, u16 n) { run2(a, b, w, s, d, n, 1); }
++void fn_8021CD98(const ROMtx a, const ROMtx b, const u16 *w, const GSposNrm *s, GSposNrm *d, u16 n) { run2(a, b, w, &s->mPos, &d->mPos, n, 2); }
++void fn_8021CF04(const ROMtx a, const ROMtx b, const u16 *w, const GSposNbt *s, GSposNbt *d, u16 n) { run2(a, b, w, &s->mPos, &d->mPos, n, 4); }
+diff --git a/src/.unsorted/8027D5D8.cpp b/src/.unsorted/8027D5D8.cpp
+index 2a9e1a68..ebe1ef0a 100644
+--- a/src/.unsorted/8027D5D8.cpp
++++ b/src/.unsorted/8027D5D8.cpp
+@@ -3,27 +3,10 @@
+ #include <revolution/mtx.h>
+ 
+ // Written in assembly in the SDK: the registers are not in the order the compiler assigns them.
+-asm void PSMTXReorder(const register Mtx src, register ROMtx dest) {
+-    // clang-format off
+-    nofralloc
+-    psq_l f0, 0(src), 0, 0
+-    psq_l f2, 16(src), 0, 0
+-    psq_l f4, 32(src), 0, 0
+-    psq_l f1, 8(src), 0, 0
+-    ps_merge00 f6, f0, f2
+-    psq_l f3, 24(src), 0, 0
+-    ps_merge01 f12, f4, f0
+-    psq_l f5, 40(src), 0, 0
+-    ps_merge11 f7, f2, f4
+-    psq_st f6, 0(dest), 0, 0
+-    ps_merge00 f8, f1, f3
+-    psq_st f12, 8(dest), 0, 0
+-    ps_merge01 f9, f5, f1
+-    psq_st f7, 16(dest), 0, 0
+-    ps_merge11 f10, f3, f5
+-    psq_st f8, 24(dest), 0, 0
+-    psq_st f9, 32(dest), 0, 0
+-    psq_st f10, 40(dest), 0, 0
+-    blr
+-    // clang-format on
++void PSMTXReorder(const Mtx src, ROMtx dest) {
++    for (int c = 0; c < 4; c++) {
++        for (int r = 0; r < 3; r++) {
++            dest[c][r] = src[r][c];
++        }
++    }
+ }
+diff --git a/src/.unsorted/80337BC4.c b/src/.unsorted/80337BC4.c
+index 6c7b9fed..9efe47f2 100644
+--- a/src/.unsorted/80337BC4.c
++++ b/src/.unsorted/80337BC4.c
+@@ -574,11 +574,8 @@ u32 fn_80338FD8() {
+ 
+ // TODO The functions around 803399C0 call it.
+ // In assembly because the callers use a result that the function never sets, which is a warning in C++.
+-asm u32 fn_80339020() {
+-    // clang-format off
+-    nofralloc
+-    blr
+-    // clang-format on
++u32 fn_80339020() {
++    return 0;
+ }
+ 
+ // TODO Name: waits for a number of ms
+diff --git a/src/gs/GSmem.cpp b/src/gs/GSmem.cpp
+index a8516ffd..332c0e16 100644
+--- a/src/gs/GSmem.cpp
++++ b/src/gs/GSmem.cpp
+@@ -184,40 +184,6 @@ void GSmem::freeAllInGroup(MEMHeapHandle heap, u16 groupID) {
+ }
+ 
+ // TODO(samm) Is there any way to do this w/o assembly?
+-asm void GSmem::copyMem(register void *dst, register const void *src, register u32 size) {
+-    // clang-format off
+-    clrlwi. r0, dst, 27
+-    bne     use_memcpy
+-    clrlwi. r0, src, 27
+-    bne     use_memcpy
+-    clrlwi. r0, size, 27
+-    beq     manual_copy
+-
+-use_memcpy:
+-    b       memcpy
+-
+-manual_copy:
+-    srwi    size, size, 5
+-    mtctr   size
+-    subi    dst, dst, 4
+-    subi    src, src, 4
+-loop:
+-    lwzu    r0, 0x4(src)
+-    lwzu    r5, 0x4(src)
+-    lwzu    r6, 0x4(src)
+-    lwzu    r7, 0x4(src)
+-    lwzu    r8, 0x4(src)
+-    lwzu    r9, 0x4(src)
+-    lwzu    r10, 0x4(src)
+-    lwzu    r11, 0x4(src)
+-    stwu    r0, 0x4(dst)
+-    stwu    r5, 0x4(dst)
+-    stwu    r6, 0x4(dst)
+-    stwu    r7, 0x4(dst)
+-    stwu    r8, 0x4(dst)
+-    stwu    r9, 0x4(dst)
+-    stwu    r10, 0x4(dst)
+-    stwu    r11, 0x4(dst)
+-    bdnz    loop
+-    // clang-format: on
++void GSmem::copyMem(void *dst, const void *src, u32 size) {
++    memcpy(dst, src, size);
+ }
+diff --git a/src/gs/cache/GScacheScratchpad.cpp b/src/gs/cache/GScacheScratchpad.cpp
+index 8b9073db..ae5d3e94 100644
+--- a/src/gs/cache/GScacheScratchpad.cpp
++++ b/src/gs/cache/GScacheScratchpad.cpp
+@@ -64,10 +64,7 @@ void GScache::fn_801DB92C(u8 start, u8 count, bool param3) {
+ // TODO(samm) Move asm blocks into their own functions
+ bool GScache::fn_801DB978(u8 param1) {
+     // clang-format off
+-    asm {
+-        mflr    r3
+-        stw     r3, lbl_8063F300
+-    }
++    /* PC: no locked cache, keep the normal stack */
+     // clang-format on
+ 
+     fn_801DB81C(param1);
+@@ -76,17 +73,7 @@ bool GScache::fn_801DB978(u8 param1) {
+         return true;
+     } else {
+         // clang-format off
+-        asm {
+-            lwz     r3, sScratchpadBase
+-            lwz     r5, lbl_8063F2F8
+-            add     r3, r3, r5
+-            subi    r1, r3, 8
+-            li      r3, -1
+-            stw     r3, 0x0(r1)
+-            lwz     r3, lbl_8063F300
+-            mtlr    r3
+-            blr
+-        }
++        /* PC: no locked cache, keep the normal stack */
+         // clang-format on
+     }
+ 

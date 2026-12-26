@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 21:13:12 -0500
+Subject: [PATCH] PC: sound files in the PC's byte order, and pointers of 64
+ bits in the sound driver
+
+---
+ include/pc/sound_data.hpp                  | 14 ++++++++++++++
+ libs/RVL_SDK/include/revolution/os.h       |  7 ++++++-
+ libs/RVL_SDK/src/ax/AXCL.c                 |  8 ++++----
+ libs/nw4r/src/snd/snd_BankFile.cpp         |  6 ++++++
+ libs/nw4r/src/snd/snd_SeqFile.cpp          |  6 ++++++
+ libs/nw4r/src/snd/snd_SoundArchiveFile.cpp | 12 ++++++++++++
+ libs/nw4r/src/snd/snd_StrmFile.cpp         | 12 ++++++++++++
+ libs/nw4r/src/snd/snd_WsdFile.cpp          |  6 ++++++
+ 8 files changed, 66 insertions(+), 5 deletions(-)
+ create mode 100644 include/pc/sound_data.hpp
+
+diff --git a/include/pc/sound_data.hpp b/include/pc/sound_data.hpp
+new file mode 100644
+index 00000000..4890d111
+--- /dev/null
++++ b/include/pc/sound_data.hpp
+@@ -0,0 +1,14 @@
++#pragma once
++
++#include <revolution/types.h>
++
++// The sound library's files, turned into the PC's byte order in place. Each does nothing the second time.
++void pbr_convertBank(const void *file);
++void pbr_convertWaveSounds(const void *file);
++void pbr_convertSoundSequence(const void *file);
++void pbr_convertStreamHeader(const void *file);           // only the header itself
++void pbr_convertStream(const void *file);                 // the header and the block behind it
++void pbr_convertStreamHistory(u16 *samples, u32 count);   // of the start of a block
++void pbr_convertArchiveHeader(const void *file);
++void pbr_convertArchiveNames(const void *block, u32 size);
++void pbr_convertArchiveInfo(const void *block, u32 size);
+diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolution/os.h
+index 383bba9a..58fd6ccc 100644
+--- a/libs/RVL_SDK/include/revolution/os.h
++++ b/libs/RVL_SDK/include/revolution/os.h
+@@ -41,9 +41,14 @@ extern "C" {
+ #define OS_BASE_CACHED (OS_CACHED_REGION_PREFIX << 16)
+ #define OS_BASE_UNCACHED (OS_UNCACHED_REGION_PREFIX << 16)
+ 
++#ifdef PBR_PC // the game has only one kind of address there
++#define OSPhysicalToCached(paddr) ((void*)(u32)(paddr))
++#define OSCachedToPhysical(caddr) ((u32)(caddr))
++#else
+ #define OSPhysicalToCached(paddr) ((void*)((u32)(paddr) + OS_BASE_CACHED))
+-#define OSPhysicalToUncached(paddr) ((void*)((u32)(paddr) + OS_BASE_UNCACHED))
+ #define OSCachedToPhysical(caddr) ((u32)((u8*)(caddr) - OS_BASE_CACHED))
++#endif
++#define OSPhysicalToUncached(paddr) ((void*)((u32)(paddr) + OS_BASE_UNCACHED))
+ #define OSUncachedToPhysical(ucaddr) ((u32)((u8*)(ucaddr) - OS_BASE_UNCACHED))
+ #define OSCachedToUncached(caddr) ((void*)((u8*)(caddr) + (OS_BASE_UNCACHED - OS_BASE_CACHED)))
+ #define OSUncachedToCached(ucaddr) ((void*)((u8*)(ucaddr) - (OS_BASE_UNCACHED - OS_BASE_CACHED)))
+diff --git a/libs/RVL_SDK/src/ax/AXCL.c b/libs/RVL_SDK/src/ax/AXCL.c
+index a785d2b5..58707f22 100644
+--- a/libs/RVL_SDK/src/ax/AXCL.c
++++ b/libs/RVL_SDK/src/ax/AXCL.c
+@@ -207,10 +207,10 @@ void __AXNextFrame(void* surround, void* lr, void* rmt) {
+     }
+ 
+     LIST_WRITE_16(COMMAND_WM_OUTPUT);
+-    LIST_WRITE_32(((u32*)rmt)[0]);
+-    LIST_WRITE_32(((u32*)rmt)[1]);
+-    LIST_WRITE_32(((u32*)rmt)[2]);
+-    LIST_WRITE_32(((u32*)rmt)[3]);
++    LIST_WRITE_32((u32)((void**)rmt)[0]);
++    LIST_WRITE_32((u32)((void**)rmt)[1]);
++    LIST_WRITE_32((u32)((void**)rmt)[2]);
++    LIST_WRITE_32((u32)((void**)rmt)[3]);
+     __AXCommandListCycles += 409;
+ 
+     if (__AXClMode == AX_OUTPUT_DPL2) {
+diff --git a/libs/nw4r/src/snd/snd_BankFile.cpp b/libs/nw4r/src/snd/snd_BankFile.cpp
+index 2944ea97..2cff47c1 100644
+--- a/libs/nw4r/src/snd/snd_BankFile.cpp
++++ b/libs/nw4r/src/snd/snd_BankFile.cpp
+@@ -1,5 +1,8 @@
+ // Imported from doldecomp/ogws (CC0), src/nw4r/snd/snd_BankFile.cpp
+ #include <nw4r/snd.h>
++#ifdef PBR_PC
++#include "pc/sound_data.hpp"
++#endif
+ #include <nw4r/ut.h>
+ 
+ namespace nw4r {
+@@ -15,6 +18,9 @@ enum {
+ };
+ 
+ bool BankFileReader::IsValidFileHeader(const void* pBankBin) {
++#ifdef PBR_PC
++    pbr_convertBank(pBankBin);
++#endif
+     const ut::BinaryFileHeader* pFileHeader =
+         static_cast<const ut::BinaryFileHeader*>(pBankBin);
+ 
+diff --git a/libs/nw4r/src/snd/snd_SeqFile.cpp b/libs/nw4r/src/snd/snd_SeqFile.cpp
+index 64cc18ca..14184f6a 100644
+--- a/libs/nw4r/src/snd/snd_SeqFile.cpp
++++ b/libs/nw4r/src/snd/snd_SeqFile.cpp
+@@ -1,5 +1,8 @@
+ // Imported from doldecomp/ogws (CC0), src/nw4r/snd/snd_SeqFile.cpp
+ #include <nw4r/snd.h>
++#ifdef PBR_PC
++#include "pc/sound_data.hpp"
++#endif
+ #include <nw4r/ut.h>
+ 
+ namespace nw4r {
+@@ -7,6 +10,9 @@ namespace snd {
+ namespace detail {
+ 
+ bool SeqFileReader::IsValidFileHeader(const void* pSeqBin) {
++#ifdef PBR_PC
++    pbr_convertSoundSequence(pSeqBin);
++#endif
+     const ut::BinaryFileHeader* pFileHeader =
+         static_cast<const ut::BinaryFileHeader*>(pSeqBin);
+ 
+diff --git a/libs/nw4r/src/snd/snd_SoundArchiveFile.cpp b/libs/nw4r/src/snd/snd_SoundArchiveFile.cpp
+index bf879d29..ca35a63a 100644
+--- a/libs/nw4r/src/snd/snd_SoundArchiveFile.cpp
++++ b/libs/nw4r/src/snd/snd_SoundArchiveFile.cpp
+@@ -1,5 +1,8 @@
+ // Imported from doldecomp/ogws (CC0), src/nw4r/snd/snd_SoundArchiveFile.cpp
+ #include <nw4r/snd.h>
++#ifdef PBR_PC
++#include "pc/sound_data.hpp"
++#endif
+ #include <nw4r/ut.h>
+ 
+ #include <cstring>
+@@ -26,6 +29,9 @@ void SoundArchiveFileReader::Init(const void* pSoundArchiveBin) {
+ }
+ 
+ bool SoundArchiveFileReader::IsValidFileHeader(const void* pSoundArchiveBin) {
++#ifdef PBR_PC
++    pbr_convertArchiveHeader(pSoundArchiveBin);
++#endif
+     const ut::BinaryFileHeader* pFileHeader =
+         static_cast<const ut::BinaryFileHeader*>(pSoundArchiveBin);
+ 
+@@ -46,6 +52,9 @@ bool SoundArchiveFileReader::IsValidFileHeader(const void* pSoundArchiveBin) {
+ 
+ void SoundArchiveFileReader::SetStringChunk(const void* pChunk, u32 size) {
+ #pragma unused(size)
++#ifdef PBR_PC
++    pbr_convertArchiveNames(pChunk, size);
++#endif
+ 
+     const SoundArchiveFile::SymbolBlock* pSymbolBlock =
+         static_cast<const SoundArchiveFile::SymbolBlock*>(pChunk);
+@@ -73,6 +82,9 @@ void SoundArchiveFileReader::SetStringChunk(const void* pChunk, u32 size) {
+ 
+ void SoundArchiveFileReader::SetInfoChunk(const void* pChunk, u32 size) {
+ #pragma unused(size)
++#ifdef PBR_PC
++    pbr_convertArchiveInfo(pChunk, size);
++#endif
+ 
+     const SoundArchiveFile::InfoBlock* pInfoBlock =
+         static_cast<const SoundArchiveFile::InfoBlock*>(pChunk);
+diff --git a/libs/nw4r/src/snd/snd_StrmFile.cpp b/libs/nw4r/src/snd/snd_StrmFile.cpp
+index 4b5a32a2..af82b590 100644
+--- a/libs/nw4r/src/snd/snd_StrmFile.cpp
++++ b/libs/nw4r/src/snd/snd_StrmFile.cpp
+@@ -1,5 +1,8 @@
+ // Imported from doldecomp/ogws (CC0), src/nw4r/snd/snd_StrmFile.cpp
+ #include <nw4r/snd.h>
++#ifdef PBR_PC
++#include "pc/sound_data.hpp"
++#endif
+ #include <nw4r/ut.h>
+ 
+ namespace nw4r {
+@@ -7,6 +10,9 @@ namespace snd {
+ namespace detail {
+ 
+ bool StrmFileReader::IsValidFileHeader(const void* pStrmBin) {
++#ifdef PBR_PC
++    pbr_convertStreamHeader(pStrmBin);
++#endif
+     const ut::BinaryFileHeader* pFileHeader =
+         static_cast<const ut::BinaryFileHeader*>(pStrmBin);
+ 
+@@ -32,6 +38,9 @@ void StrmFileReader::Setup(const void* pStrmBin) {
+         return;
+     }
+ 
++#ifdef PBR_PC
++    pbr_convertStream(pStrmBin);
++#endif
+     mHeader = static_cast<const StrmFile::Header*>(pStrmBin);
+ 
+     mHeadBlock = static_cast<const StrmFile::HeadBlock*>(
+@@ -141,6 +150,9 @@ bool StrmFileLoader::ReadAdpcBlockData(u16* pYN1, u16* pYN2, int block,
+     u16 buffer[StrmPlayer::StrmHeader::STRM_CHANNEL_MAX * 2] ATTRIBUTE_ALIGN(32);
+     // @bug Read size not validated
+     mStream.Read(buffer, sizeof(buffer));
++#ifdef PBR_PC
++    pbr_convertStreamHistory(buffer, channels * 2);
++#endif
+ 
+     for (int i = 0; i < channels; i++) {
+         pYN1[i] = buffer[i * 2];
+diff --git a/libs/nw4r/src/snd/snd_WsdFile.cpp b/libs/nw4r/src/snd/snd_WsdFile.cpp
+index 7989df35..4efc08b7 100644
+--- a/libs/nw4r/src/snd/snd_WsdFile.cpp
++++ b/libs/nw4r/src/snd/snd_WsdFile.cpp
+@@ -1,11 +1,17 @@
+ // Imported from doldecomp/ogws (CC0), src/nw4r/snd/snd_WsdFile.cpp
+ #include <nw4r/snd.h>
++#ifdef PBR_PC
++#include "pc/sound_data.hpp"
++#endif
+ 
+ namespace nw4r {
+ namespace snd {
+ namespace detail {
+ 
+ bool WsdFileReader::IsValidFileHeader(const void* pWsdBin) {
++#ifdef PBR_PC
++    pbr_convertWaveSounds(pWsdBin);
++#endif
+     const ut::BinaryFileHeader* pFileHeader =
+         static_cast<const ut::BinaryFileHeader*>(pWsdBin);
+ 

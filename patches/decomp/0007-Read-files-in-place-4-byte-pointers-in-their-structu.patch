@@ -1,0 +1,1547 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:56:06 -0500
+Subject: [PATCH] Read files in place: 4-byte pointers in their structures, and
+ their byte order turned
+
+---
+ include/.unsorted/80032E60.hpp  |   8 +-
+ include/.unsorted/8022910C.hpp  |  26 ++--
+ include/.unsorted/8022D72C.hpp  |  17 +--
+ include/.unsorted/80250F18.hpp  |  24 ++--
+ include/.unsorted/80253FEC.hpp  |   6 +-
+ include/.unsorted/8038F424.hpp  |  16 +--
+ include/decomp.h                |   2 +-
+ include/gs/GSfsys.hpp           |  22 ++--
+ include/gs/GSmath.hpp           |   4 +-
+ include/gs/GSsceneData.hpp      | 208 ++++++++++++++++----------------
+ include/gs/render/GStexture.hpp |  15 ++-
+ include/pc/file_data.hpp        |  47 ++++++++
+ src/.unsorted/80007AC4.cpp      |   4 +-
+ src/.unsorted/80032E60.cpp      |  10 +-
+ src/.unsorted/8022910C.cpp      |  28 +++--
+ src/.unsorted/8044E5B0.cpp      |   2 +-
+ src/gs/GSfile.cpp               |  10 +-
+ src/gs/GSmenuModule.cpp         |   8 +-
+ src/gs/GSsceneData.cpp          |  42 +++----
+ src/gs/fsys/GSfsys.cpp          |  19 ++-
+ src/gs/fsys/GSfsysChunk.cpp     |   8 +-
+ src/gs/fsys/GSfsysRead.cpp      |  14 +++
+ src/gs/render/802377BC.cpp      |   6 +-
+ src/gs/render/GStexture.cpp     |  10 +-
+ src/gs/scene/GSmodel.cpp        |   2 +-
+ 25 files changed, 327 insertions(+), 231 deletions(-)
+ create mode 100644 include/pc/file_data.hpp
+
+diff --git a/include/.unsorted/80032E60.hpp b/include/.unsorted/80032E60.hpp
+index d45029de..5c0cad95 100644
+--- a/include/.unsorted/80032E60.hpp
++++ b/include/.unsorted/80032E60.hpp
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ // size: >= 0x3
+@@ -14,16 +16,16 @@ struct Unk80032EEC {
+ struct Unk80032E64 {
+     /* 0x0 */ u16 _0;
+     /* 0x2 */ u8 _unk2[0x6];
+-    /* 0x8 */ Unk80032EEC **_8[];
++    /* 0x8 */ Unk80032EEC *FILE_PTR *FILE_PTR _8[];
+ };
+ 
+ // size: 0x8
+ struct Unk80032E60 {
+     /* 0x0 */ u32 _0;
+-    /* 0x4 */ Unk80032EEC ***_4;
++    /* 0x4 */ Unk80032EEC *FILE_PTR *FILE_PTR *_4;
+ };
+ 
+ void fn_80032E60(Unk80032E60 *arg0);
+ void fn_80032E64(Unk80032E60 *arg0, Unk80032E64 *arg1);
+-Unk80032EEC **fn_80032EC0(Unk80032E60 *arg0, s32 arg1);
++Unk80032EEC *FILE_PTR *fn_80032EC0(Unk80032E60 *arg0, s32 arg1);
+ s8 *fn_80032EEC(Unk80032E60 *arg0, s32 arg1, s32 arg2, u16 arg3);
+diff --git a/include/.unsorted/8022910C.hpp b/include/.unsorted/8022910C.hpp
+index 3caf687d..28583f68 100644
+--- a/include/.unsorted/8022910C.hpp
++++ b/include/.unsorted/8022910C.hpp
+@@ -21,14 +21,24 @@ class Tiga;
+ struct Unk8022B4BCCode {
+     /* 0x0 */ u8 mOp;
+     /* 0x1 */ u8 _1;
+-    /* 0x2 */ union {
+-        s16 asS16;
+-        u16 asU16;
+-    } _2;
++    // The code keeps the byte order of the file, since only a run through it tells the operands from the instructions
++    /* 0x2 */ u8 _2[2];
++
++    u16 getU16() const {
++        return _2[0] << 8 | _2[1];
++    }
++
++    s16 getS16() const {
++        return (s16)getU16();
++    }
++
++    s32 getWord() const {
++        return mOp << 24 | _1 << 16 | getU16();
++    }
+ 
+     // The number of the instruction that a jump goes to
+     u32 getTarget() const {
+-        return _2.asU16 + (_1 << 16);
++        return getU16() + (_1 << 16);
+     }
+ };
+ 
+@@ -140,8 +150,8 @@ namespace GSscript {
+ // TODO Name; a function of a script
+ // size: 0x8
+ struct Unk8022D02C {
+-    /* 0x0 */ const Unk8022B4BCCode *mCode;
+-    /* 0x4 */ const char *mName;
++    /* 0x0 */ const Unk8022B4BCCode *FILE_PTR mCode;
++    /* 0x4 */ const char *FILE_PTR mName;
+ };
+ 
+ // A script. The name is the RTTI name of the base class of AppScript.
+@@ -182,7 +192,7 @@ public:
+     /* 0x968 */ Unk8023020CPair *_968;
+     // Number of entries of _970
+     /* 0x96C */ s32 _96C;
+-    /* 0x970 */ Unk8022DB40 **_970;
++    /* 0x970 */ Unk8022DB40 *FILE_PTR *_970;
+     /* 0x974 */ s32 mFunctionCount;
+     /* 0x978 */ Unk8022D02C *mFunctions;
+     /* 0x97C */ s32 _97C;
+diff --git a/include/.unsorted/8022D72C.hpp b/include/.unsorted/8022D72C.hpp
+index 8feed398..7b6d9e26 100644
+--- a/include/.unsorted/8022D72C.hpp
++++ b/include/.unsorted/8022D72C.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "gs/GSmath.hpp"
++#include "pc/file_data.hpp"
+ 
+ #include <revolution/types.h>
+ #include <string.h>
+@@ -133,14 +134,14 @@ struct Unk8022DD34 {
+     /* 0x4 */ union {
+         s32 asInt;
+         f32 asFloat;
+-        char *asString;
+-        GSvec *asVec;
+-        void *asArray;
+-        Unk8022DB40 *asEntries;
+-        const Unk8023020CPair *asPair;
+-        const Unk8022B4BCCode *asCode;
+-        Unk80036F88 *asModel;
+-        Unk800478E4 *asSequence;
++        char *FILE_PTR asString;
++        GSvec *FILE_PTR asVec;
++        void *FILE_PTR asArray;
++        Unk8022DB40 *FILE_PTR asEntries;
++        const Unk8023020CPair *FILE_PTR asPair;
++        const Unk8022B4BCCode *FILE_PTR asCode;
++        Unk80036F88 *FILE_PTR asModel;
++        Unk800478E4 *FILE_PTR asSequence;
+     } _4;
+ 
+     // Out of line in unit 800284B0 as fn_80028554.
+diff --git a/include/.unsorted/80250F18.hpp b/include/.unsorted/80250F18.hpp
+index 63752238..a15faad5 100644
+--- a/include/.unsorted/80250F18.hpp
++++ b/include/.unsorted/80250F18.hpp
+@@ -3,6 +3,8 @@
+ #include ".unsorted/80253FEC.hpp"
+ #include "gs/GSmath.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ struct GSchannelData;
+@@ -25,9 +27,9 @@ struct Unk802519F4 {
+     /* 0x02 */ u8 _unk2[0x2];
+     /* 0x04 */ u16 _4;           // number of elements
+     /* 0x06 */ u16 _6;           // number of children
+-    /* 0x08 */ u16 *_8;          // for each animation, index of its channels in the layout, 0xFFFF for none
+-    /* 0x0C */ u16 *_C;          // for each element, index in the layout
+-    /* 0x10 */ Unk802519F4 *_10; // children
++    /* 0x08 */ u16 *FILE_PTR _8;          // for each animation, index of its channels in the layout, 0xFFFF for none
++    /* 0x0C */ u16 *FILE_PTR _C;          // for each element, index in the layout
++    /* 0x10 */ Unk802519F4 *FILE_PTR _10; // children
+     /* 0x14 */ f32 _14;          // pivot
+     /* 0x18 */ f32 _18;
+     /* 0x1C */ u16 _1C; // draw order, from 0 to 31
+@@ -47,10 +49,10 @@ struct Unk802519F4 {
+ struct Unk80250F18_04_14 {
+     /* 0x00 */ u8 _unk00[0xA];
+     /* 0x0A */ u16 _A; // number of channels of the node
+-    /* 0x0C */ GSchannelData *_C;
++    /* 0x0C */ GSchannelData *FILE_PTR _C;
+     /* 0x10 */ u16 _10; // number of channels of the elements
+     /* 0x12 */ u8 _unk12[0x2];
+-    /* 0x14 */ GSchannelData *_14;
++    /* 0x14 */ GSchannelData *FILE_PTR _14;
+     /* 0x18 */ u8 _unk18[0x8];
+ };
+ 
+@@ -60,7 +62,7 @@ struct Unk80250F18_04_18 {
+     /* 0x00 */ f32 _0; // length
+     /* 0x04 */ u16 _4; // flags, 0x8000 to loop
+     /* 0x06 */ u8 _unk6[0x2];
+-    /* 0x08 */ void *_8;
++    /* 0x08 */ void *FILE_PTR _8;
+     /* 0x0C */ u8 _unkC[0x8];
+ };
+ 
+@@ -74,11 +76,11 @@ struct Unk80250F18_04 {
+     /* 0x0A */ u16 _A; // number of textures
+     /* 0x0C */ u16 _C;
+     /* 0x0E */ u16 _0E; // number of animations
+-    /* 0x10 */ Unk802519F4 *_10;
+-    /* 0x14 */ Unk80250F18_04_14 *_14;
+-    /* 0x18 */ Unk80250F18_04_18 *_18;
+-    /* 0x1C */ Unk8025402C *_1C;
+-    /* 0x20 */ GStexture **_20;
++    /* 0x10 */ Unk802519F4 *FILE_PTR _10;
++    /* 0x14 */ Unk80250F18_04_14 *FILE_PTR _14;
++    /* 0x18 */ Unk80250F18_04_18 *FILE_PTR _18;
++    /* 0x1C */ Unk8025402C *FILE_PTR _1C;
++    /* 0x20 */ GStexture *FILE_PTR *FILE_PTR _20;
+     /* 0x24 */ u32 _24[2];
+ };
+ 
+diff --git a/include/.unsorted/80253FEC.hpp b/include/.unsorted/80253FEC.hpp
+index 3a793ad3..f762cb15 100644
+--- a/include/.unsorted/80253FEC.hpp
++++ b/include/.unsorted/80253FEC.hpp
+@@ -2,6 +2,8 @@
+ 
+ #include "gs/GScolor.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ class GStexture;
+@@ -40,8 +42,8 @@ struct Unk8025402C {
+     /* 0x14 */ f32 _14;
+     /* 0x18 */ f32 _18;
+     /* 0x1C */ f32 _1C;
+-    /* 0x20 */ Unk802540F8_38 *_20; // texture coordinates, NULL for the whole texture
+-    /* 0x24 */ f32 *_24;            // x, y, width and height, or the x and y of each corner when _A has 0x8000
++    /* 0x20 */ Unk802540F8_38 *FILE_PTR _20; // texture coordinates, NULL for the whole texture
++    /* 0x24 */ f32 *FILE_PTR _24;            // x, y, width and height, or the x and y of each corner when _A has 0x8000
+     /* 0x28 */ u32 _28;
+ };
+ 
+diff --git a/include/.unsorted/8038F424.hpp b/include/.unsorted/8038F424.hpp
+index 544614b3..0cc6273c 100644
+--- a/include/.unsorted/8038F424.hpp
++++ b/include/.unsorted/8038F424.hpp
+@@ -3,11 +3,13 @@
+ // Readers of the game data tables, one class per table. The size of each row structure is the one its class compares
+ // with DataTableHeader::rowSize when it opens a table.
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ // size: 0x8
+ struct DataTableKey {
+-    /* 0x0 */ const u8 *name; // a 16-bit key, which the entries are sorted by, then the name as a string
++    /* 0x0 */ const u8 *FILE_PTR name; // a 16-bit key, which the entries are sorted by, then the name as a string
+     /* 0x4 */ u32 rowIndex;
+ };
+ 
+@@ -16,13 +18,13 @@ struct DataTableKey {
+ struct DataTableHeader {
+     /* 0x00 */ u32 rowCount;
+     /* 0x04 */ u32 rowSize;
+-    /* 0x08 */ const u8 *names;
++    /* 0x08 */ const u8 *FILE_PTR names;
+     /* 0x0C */ u32 namesSize;
+-    /* 0x10 */ void *rows;
++    /* 0x10 */ void *FILE_PTR rows;
+     /* 0x14 */ u32 rowsSize;
+-    /* 0x18 */ u32 *relocations; // offsets of the pointers outside this header
++    /* 0x18 */ u32 *FILE_PTR relocations; // offsets of the pointers outside this header
+     /* 0x1C */ u32 relocationCount;
+-    /* 0x20 */ DataTableKey *keys;
++    /* 0x20 */ DataTableKey *FILE_PTR keys;
+     /* 0x24 */ u8 _unk24[0x8];
+     /* 0x2C */ u16 refCount;
+     /* 0x2E */ u16 relocated;
+@@ -30,8 +32,8 @@ struct DataTableHeader {
+ 
+ // Turns a pointer that holds an offset from base into an address.
+ template <typename T>
+-static inline void AddBase(T *&pointer, u32 base) {
+-    pointer = (T *)((u32)pointer + base);
++static inline void AddBase(T *FILE_PTR &pointer, u32 base) {
++    pointer = (T *FILE_PTR)((u32)(unsigned long long)pointer + base);
+ }
+ 
+ // size: 0x4
+diff --git a/include/decomp.h b/include/decomp.h
+index d1a35421..112bbc71 100644
+--- a/include/decomp.h
++++ b/include/decomp.h
+@@ -61,7 +61,7 @@
+ #define __declspec(x)
+ 
+ extern void __sync();
+-extern unsigned int __cntlzw(unsigned int value);
++#define __cntlzw(value) ((value) ? __builtin_clz(value) : 32)
+ extern void __memclr(void *buffer, int len);
+ extern unsigned int __rlwimi(unsigned int a, unsigned int b, unsigned int c, unsigned int d, unsigned int e);
+ extern void *__alloca(unsigned int blockSize);
+diff --git a/include/gs/GSfsys.hpp b/include/gs/GSfsys.hpp
+index 2e95df44..6c5ae5a4 100644
+--- a/include/gs/GSfsys.hpp
++++ b/include/gs/GSfsys.hpp
+@@ -2,6 +2,8 @@
+ 
+ #include "gs/GSfile.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution/types.h>
+ 
+ #define TOC_ENTRY_FLAG_LOADED (1 << 0)
+@@ -89,7 +91,7 @@ struct GStocHeader {
+ // size: 0x10
+ struct GStocEntry {
+     /* 0x0 */ u32 mFsysId;
+-    /* 0x4 */ char *mName;
++    /* 0x4 */ LowPtr<char> mName;
+     /* 0x8 */ u32 mSize; // size of fsys excluding fsysEntry files
+     /* 0xc */ u32 mFlags;
+ };
+@@ -138,15 +140,15 @@ struct GSfsysEntry {
+     /* 0xc */ u32 mFlags;
+     u8 unk1[0x4];
+     /* 0x14 */ u32 mPackedSize;
+-    /* 0x18 */ void *mOutputBuffer;
++    /* 0x18 */ LowPtr<void> mOutputBuffer;
+     /* 0x1c */ u32 mDebugNameOffset;
+     /* 0x20 */ int mFileType;
+     /* 0x24 */ u32 mNameOffset;
+     /* 0x28 */ u32 mReadPosition;
+-    /* 0x2c */ void *mCachedBuffer;
+-    /* 0x30 */ GSfsysChunk *mPendingChunks;
+-    /* 0x34 */ GSfsysChunk *mCompletedChunks;
+-    /* 0x38 */ GSfileHandle *mFileHandle;
++    /* 0x2c */ LowPtr<void> mCachedBuffer;
++    /* 0x30 */ LowPtr<GSfsysChunk> mPendingChunks;
++    /* 0x34 */ LowPtr<GSfsysChunk> mCompletedChunks;
++    /* 0x38 */ LowPtr<GSfileHandle> mFileHandle;
+     /* 0x3c */ GSfsysEntryState mState;
+     /* 0x40 */ GSfsysEntryState mNextState;
+     /* 0x44 */ u32 mRingBufFill;
+@@ -298,10 +300,10 @@ void *allocBufferInFileCache(u32 size, u32 fsysId, u32 fileId);
+ // GSfsysChunk.cpp
+ bool initFsysChunkSystem(u32 heapSize);
+ GSfsysChunk *getFreeFsysChunk();
+-bool popChunkFromList(GSfsysChunk **list, bool fromFront);
+-void clearChunkList(GSfsysChunk **list);
+-void prependToChunkList(GSfsysChunk **list, GSfsysChunk *chunk);
+-void transferChunkListTail(GSfsysChunk **srcList, GSfsysChunk **dstList);
++bool popChunkFromList(LowPtr<GSfsysChunk> *list, bool fromFront);
++void clearChunkList(LowPtr<GSfsysChunk> *list);
++void prependToChunkList(LowPtr<GSfsysChunk> *list, GSfsysChunk *chunk);
++void transferChunkListTail(LowPtr<GSfsysChunk> *srcList, LowPtr<GSfsysChunk> *dstList);
+ 
+ // GSfsysCache.cpp
+ void addToCacheRequestList(GSfsysCacheRequest *cacheRequest);
+diff --git a/include/gs/GSmath.hpp b/include/gs/GSmath.hpp
+index dcce6a00..e58e1eeb 100644
+--- a/include/gs/GSmath.hpp
++++ b/include/gs/GSmath.hpp
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+ #include <cmath>
++#include "pc/file_data.hpp"
++
+ #include <revolution.h>
+ 
+ #define EPSILON 0.00001f
+@@ -655,7 +657,7 @@ void GSmtx44Perspective(GSmtx44 *m, f32 fovY, f32 aspect, f32 n, f32 f);
+ struct GSboundingBox {
+     /* 0x00 */ GSvec mMin;
+     /* 0x0C */ GSvec mMax;
+-    /* 0x18 */ GSmtx *mTransform;
++    /* 0x18 */ GSmtx *FILE_PTR mTransform;
+ 
+     GSboundingBox() : mMin(1e38f, 1e38f, 1e38f), mMax(-1e38f, -1e38f, -1e38f), mTransform() {}
+     GSboundingBox(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) : mMin(x0, y0, z0), mMax(x1, y1, z1), mTransform() {}
+diff --git a/include/gs/GSsceneData.hpp b/include/gs/GSsceneData.hpp
+index 8c243e43..d46c3e87 100644
+--- a/include/gs/GSsceneData.hpp
++++ b/include/gs/GSsceneData.hpp
+@@ -6,6 +6,8 @@
+ #include "gs/render/8023283C.hpp"
+ #include "version.hpp"
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution.h>
+ 
+ // TODO(samm) Keeping all the data structs here for ease of reference
+@@ -49,11 +51,11 @@ struct GSkeyframe {
+ 
+ // TODO(samm) Name
+ struct GSanimTrackData {
+-    /* 0x00 */ void *mValues;
+-    /* 0x04 */ void *mControls;
++    /* 0x00 */ void *FILE_PTR mValues;
++    /* 0x04 */ void *FILE_PTR mControls;
+     /* 0x08 */ u16 mValueCount;
+     /* 0x0C */ f32 mDuration;
+-    /* 0x10 */ GSkeyframe *mKeyframes;
++    /* 0x10 */ GSkeyframe *FILE_PTR mKeyframes;
+     /* 0x14 */ u16 mKeyframCount;
+     /* 0x16 */ u16 mCachedIndex;
+     /* 0x18 */ f32 mCachedTime;
+@@ -79,34 +81,34 @@ struct GSchannelData {
+     /* 0x4 */ u16 mIndex;
+     /* 0x6 */ u8 mDataType;
+     /* 0x7 */ u8 mScaleExp;
+-    /* 0x8 */ GSanimTrackData *mKeyframes;
+-    /* 0xC */ GSanimationCallback mStepCallback;
++    /* 0x8 */ GSanimTrackData *FILE_PTR mKeyframes;
++    /* 0xC */ FileCallback<GSanimationCallback> mStepCallback;
+ };
+ 
+ // TODO(samm) Name
+ struct GSkeyframeData {
+     /* 0x0 */ u16 mAnimId;
+     /* 0x2 */ u16 mChannelCount;
+-    /* 0x4 */ GSchannelData *mChannels;
++    /* 0x4 */ GSchannelData *FILE_PTR mChannels;
+     /* 0x8 */ f32 mAnimLength;
+-    /* 0xc */ GSkeyframeData *mNext;
++    /* 0xc */ GSkeyframeData *FILE_PTR mNext;
+ };
+ 
+ // size: 0x30
+ struct GSnodeData {
+     /* 0x00 */ GSnodeType mNodeType;
+-    /* 0x04 */ char *mName;
++    /* 0x04 */ char *FILE_PTR mName;
+     /* 0x08 */ u16 mIndex;
+     /* 0x0A */ u16 mFlags;
+-    /* 0x0C */ GSvec *mTranslation;
+-    /* 0x10 */ GSvec *mRotation;
+-    /* 0x14 */ GSvec *mScale;
+-    /* 0x18 */ _TransformPivots *mTransformPivots;
++    /* 0x0C */ GSvec *FILE_PTR mTranslation;
++    /* 0x10 */ GSvec *FILE_PTR mRotation;
++    /* 0x14 */ GSvec *FILE_PTR mScale;
++    /* 0x18 */ _TransformPivots *FILE_PTR mTransformPivots;
+     /* 0x1C */ f32 _1c;
+-    /* 0x20 */ GSkeyframeData *mAnimData;
+-    /* 0x24 */ GSnodeData *mFirstChild;
+-    /* 0x28 */ GSnodeData *mNextSibling;
+-    /* 0x2C */ void *_2c;
++    /* 0x20 */ GSkeyframeData *FILE_PTR mAnimData;
++    /* 0x24 */ GSnodeData *FILE_PTR mFirstChild;
++    /* 0x28 */ GSnodeData *FILE_PTR mNextSibling;
++    /* 0x2C */ void *FILE_PTR _2c;
+ 
+     GSnodeData();
+ };
+@@ -132,7 +134,7 @@ struct GSmeshRenderSettings {
+     /* 0x12 */ u8 mDstAlpha;
+     /* 0x13 */ u8 mZTexOp;
+     /* 0x14 */ u32 mZTexBias;
+-    /* 0x18 */ GStexture *mZTexture;
++    /* 0x18 */ GStexture *FILE_PTR mZTexture;
+ 
+     GSmeshRenderSettings(bool arg0);
+ };
+@@ -157,19 +159,19 @@ struct Unk801E2168Attr {
+ // size: >= 0xBC
+ struct _UnkMeshData_2 {
+     /* 0x00 */ Unk801E2168Attr mAttrs[23];
+-    /* 0xB8 */ Unk801E2168 *mDisplayList;
++    /* 0xB8 */ Unk801E2168 *FILE_PTR mDisplayList;
+ };
+ 
+ struct GSmeshData {
+     /* 0x00 */ u32 _0;
+-    /* 0x04 */ GSmeshRenderSettings *mRenderSettings;
+-    /* 0x08 */ GSmaterialData *mMaterial;
++    /* 0x04 */ GSmeshRenderSettings *FILE_PTR mRenderSettings;
++    /* 0x08 */ GSmaterialData *FILE_PTR mMaterial;
+     /* 0x0C */ u16 _c;
+-    /* 0x10 */ _UnkMeshData_2 *_10;
+-    /* 0x14 */ void *mDisplayList;
++    /* 0x10 */ _UnkMeshData_2 *FILE_PTR _10;
++    /* 0x14 */ void *FILE_PTR mDisplayList;
+     /* 0x18 */ u32 mDisplayListSize;
+-    /* 0x1C */ GSmeshData *mNext;
+-    /* 0x20 */ void *_20;
++    /* 0x1C */ GSmeshData *FILE_PTR mNext;
++    /* 0x20 */ void *FILE_PTR _20;
+ };
+ 
+ // size: 0x8
+@@ -177,7 +179,7 @@ struct Unk801E294C {
+     /* 0x0 */ u16 _0;
+     /* 0x2 */ u8 _2;
+     /* 0x3 */ u8 _3;
+-    /* 0x4 */ void *_4;
++    /* 0x4 */ void *FILE_PTR _4;
+ };
+ 
+ // A bounding box keyframe of an Unk801E294C (format 0)
+@@ -200,11 +202,11 @@ struct _UnkModelData_1 {
+     /* 0x00 */ GSvec mBoundingBoxMin;
+     /* 0x0C */ GSvec mBoundingBoxMax;
+     /* 0x18 */ u16 _18;
+-    /* 0x1C */ Unk801E294C *_1c;
++    /* 0x1C */ Unk801E294C *FILE_PTR _1c;
+ };
+ 
+ struct _UnkModelData_2 {
+-    /* 0x0 */ GSvec2 *mTexCoords;
++    /* 0x0 */ GSvec2 *FILE_PTR mTexCoords;
+     /* 0x4 */ u16 mCount;
+ };
+ 
+@@ -233,19 +235,19 @@ struct Unk801E24F8Vertex {
+ // size: 0x1C
+ struct Unk801E24F8 {
+     /* 0x00 */ u16 mSingleCount;
+-    /* 0x04 */ Unk801E24F8Single *mSingles;
++    /* 0x04 */ Unk801E24F8Single *FILE_PTR mSingles;
+     /* 0x08 */ u16 mPairCount;
+-    /* 0x0C */ Unk801E24F8Pair *mPairs;
+-    /* 0x10 */ u16 *mPairWeights;
++    /* 0x0C */ Unk801E24F8Pair *FILE_PTR mPairs;
++    /* 0x10 */ u16 *FILE_PTR mPairWeights;
+     /* 0x14 */ u16 mVertexCount;
+-    /* 0x18 */ Unk801E24F8Vertex *mVertices;
++    /* 0x18 */ Unk801E24F8Vertex *FILE_PTR mVertices;
+ };
+ 
+ // size: 0xC
+ struct _UnkObjectData_1 {
+-    /* 0x0 */ GSvec *_0;
++    /* 0x0 */ GSvec *FILE_PTR _0;
+     /* 0x4 */ f32 _4;
+-    /* 0x8 */ void *_8;
++    /* 0x8 */ void *FILE_PTR _8;
+ };
+ 
+ // A vertex of a model's position and normal arrays (GX_VA_POS, GX_VA_NRM).
+@@ -270,19 +272,19 @@ struct GSmodelData {
+     /* 0x02 */ u16 mVertexCount;
+     /* 0x04 */ u16 _4;
+     /* 0x06 */ u16 _6;
+-    /* 0x08 */ void *mVertices;
+-    /* 0x0C */ Unk801E24F8 *mWeights;
+-    /* 0x10 */ GScolor<u8> *mVertexColors;
+-    /* 0x14 */ _UnkModelData_2 *_14;
+-    /* 0x18 */ GSmeshData *mFirstMesh;
+-    /* 0x1C */ _UnkModelData_1 *_1c;
+-    /* 0x20 */ _UnkObjectData_1 *_20;
++    /* 0x08 */ void *FILE_PTR mVertices;
++    /* 0x0C */ Unk801E24F8 *FILE_PTR mWeights;
++    /* 0x10 */ GScolor<u8> *FILE_PTR mVertexColors;
++    /* 0x14 */ _UnkModelData_2 *FILE_PTR _14;
++    /* 0x18 */ GSmeshData *FILE_PTR mFirstMesh;
++    /* 0x1C */ _UnkModelData_1 *FILE_PTR _1c;
++    /* 0x20 */ _UnkObjectData_1 *FILE_PTR _20;
+ };
+ 
+ struct GSmodelNodeData : public GSnodeData {
+-    /* 0x30 */ GSmodelData *mModelData;
+-    /* 0x34 */ GSmtx *_34;
+-    /* 0x38 */ void *_38;
++    /* 0x30 */ GSmodelData *FILE_PTR mModelData;
++    /* 0x34 */ GSmtx *FILE_PTR _34;
++    /* 0x38 */ void *FILE_PTR _38;
+ };
+ 
+ // size: 0x58
+@@ -296,7 +298,7 @@ struct GSlightData : public GSnodeData {
+     /* 0x48 */ f32 mRefBrightness;
+     /* 0x4C */ GXSpotFn mSpotFn;
+     /* 0x50 */ f32 mCutoff;
+-    /* 0x54 */ void *_54;
++    /* 0x54 */ void *FILE_PTR _54;
+ 
+     GSlightData();
+ };
+@@ -305,9 +307,9 @@ struct GSlightData : public GSnodeData {
+ struct GSjointData : public GSnodeData {
+     /* 0x30 */ u32 mJointFlags;
+     /* 0x34 */ Vec _34;
+-    /* 0x40 */ void *_40;
++    /* 0x40 */ void *FILE_PTR _40;
+     /* 0x44 */ Mtx _44;
+-    /* 0x74 */ void *_74;
++    /* 0x74 */ void *FILE_PTR _74;
+ };
+ 
+ // size: 0x24
+@@ -325,8 +327,8 @@ struct GScameraData : public GSnodeData {
+     /* 0x3C */ f32 _3c;
+     /* 0x40 */ f32 _40;
+     /* 0x44 */ f32 _44;
+-    /* 0x48 */ _UnkCameraData_1 *_48;
+-    /* 0x4C */ void *_4c;
++    /* 0x48 */ _UnkCameraData_1 *FILE_PTR _48;
++    /* 0x4C */ void *FILE_PTR _4c;
+ };
+ 
+ // A face of a volume: a convex polygon of _3 vertices
+@@ -339,7 +341,7 @@ struct _UnkVolumeData_1 {
+     // Vertex count
+     /* 0x3 */ u8 _3;
+     // Indices into the vertices
+-    /* 0x4 */ u16 *_4;
++    /* 0x4 */ u16 *FILE_PTR _4;
+ };
+ 
+ // size: >= 0x70
+@@ -350,24 +352,24 @@ struct GSvolumeData : public GSnodeData {
+     /* 0x32 */ u16 _32;
+     // Face count; also the face normal count
+     /* 0x34 */ u16 _34;
+-    /* 0x38 */ GSvec *_38;
+-    /* 0x3C */ GSvec *_3c;
+-    /* 0x40 */ _UnkVolumeData_1 *_40;
+-    /* 0x44 */ void *_44;
++    /* 0x38 */ GSvec *FILE_PTR _38;
++    /* 0x3C */ GSvec *FILE_PTR _3c;
++    /* 0x40 */ _UnkVolumeData_1 *FILE_PTR _40;
++    /* 0x44 */ void *FILE_PTR _44;
+     // Skin weights, as GSmodelData::mWeights
+     /* 0x48 */ Unk801E24F8 _48;
+-    /* 0x64 */ GSmtx *_64;
+-    /* 0x68 */ _UnkModelData_1 *_68;
+-    /* 0x6C */ void *_6c;
++    /* 0x64 */ GSmtx *FILE_PTR _64;
++    /* 0x68 */ _UnkModelData_1 *FILE_PTR _68;
++    /* 0x6C */ void *FILE_PTR _6c;
+ };
+ 
+ // size: >= 0x40
+ struct GSparticleData : public GSnodeData {
+     // Bits 0-2: the particle's GSnull inherit flags
+     /* 0x30 */ u32 _30;
+-    /* 0x34 */ void *_34;
+-    /* 0x38 */ void *_38;
+-    /* 0x3C */ void *_3c;
++    /* 0x34 */ void *FILE_PTR _34;
++    /* 0x38 */ void *FILE_PTR _38;
++    /* 0x3C */ void *FILE_PTR _3c;
+ };
+ 
+ struct _UnkAnimData_1 {
+@@ -377,37 +379,37 @@ struct _UnkAnimData_1 {
+ 
+ // Size: 0x30
+ struct GSanimationData {
+-    /* 0x00 */ char *mName;
++    /* 0x00 */ char *FILE_PTR mName;
+     /* 0x04 */ f32 _4;
+     /* 0x08 */ f32 _8;
+     /* 0x0C */ f32 mLength;
+-    /* 0x10 */ u16 *_10;
+-    /* 0x14 */ u16 *_14;
++    /* 0x10 */ u16 *FILE_PTR _10;
++    /* 0x14 */ u16 *FILE_PTR _14;
+     /* 0x18 */ u16 _18;
+     /* 0x1A */ u16 _1a;
+-    /* 0x1C */ _UnkAnimData_1 *_1c;
+-    /* 0x20 */ _UnkAnimData_1 *_20;
++    /* 0x1C */ _UnkAnimData_1 *FILE_PTR _1c;
++    /* 0x20 */ _UnkAnimData_1 *FILE_PTR _20;
+     /* 0x24 */ u16 _24;
+     /* 0x26 */ u16 _26;
+     /* 0x28 */ u8 _28;
+     /* 0x29 */ bool _29;
+     /* 0x2A */ bool _2a;
+     /* 0x2B */ bool _2b;
+-    /* 0x2C */ void *_2c;
++    /* 0x2C */ void *FILE_PTR _2c;
+ };
+ 
+ // size: >= 0x1C
+ struct GSobjectData {
+-    /* 0x00 */ char *mName;
++    /* 0x00 */ char *FILE_PTR mName;
+     /* 0x04 */ u16 mId;
+     /* 0x06 */ u16 mNodeCount;
+     /* 0x08 */ u16 mAnimCount;
+     /* 0x0A */ u16 _a;
+-    /* 0x0C */ GSanimationData *mAnimList;
+-    /* 0x10 */ GSnodeData *mRootNode;
++    /* 0x0C */ GSanimationData *FILE_PTR mAnimList;
++    /* 0x10 */ GSnodeData *FILE_PTR mRootNode;
+     // TODO(samm) Confirm type (does data incl. possible matrix ptr?)
+-    /* 0x14 */ GSboundingBox *mBoundingBox;
+-    /* 0x18 */ _UnkObjectData_1 *_18;
++    /* 0x14 */ GSboundingBox *FILE_PTR mBoundingBox;
++    /* 0x18 */ _UnkObjectData_1 *FILE_PTR _18;
+ 
+     GSobjectData();
+ };
+@@ -438,13 +440,13 @@ struct _UnkMaterialData_2 {
+ 
+ // size: 0x8C
+ struct GSmaterialData {
+-    /* 0x00 */ char *mName;
++    /* 0x00 */ char *FILE_PTR mName;
+     /* 0x04 */ GScolor<u8> _4[2];
+     /* 0x0C */ u8 _c[3][4];
+-    /* 0x18 */ GStexture *mTextureSlots[MATERIAL_MAX_TEXTURE_SLOTS];
+-    /* 0x2C */ _UnkMaterialData_2 *_2c[MATERIAL_MAX_TEXTURE_SLOTS];
+-    /* 0x40 */ _UnkMaterialData_1 *_40[4];
+-    /* 0x50 */ GStexture *_50;
++    /* 0x18 */ GStexture *FILE_PTR mTextureSlots[MATERIAL_MAX_TEXTURE_SLOTS];
++    /* 0x2C */ _UnkMaterialData_2 *FILE_PTR _2c[MATERIAL_MAX_TEXTURE_SLOTS];
++    /* 0x40 */ _UnkMaterialData_1 *FILE_PTR _40[4];
++    /* 0x50 */ GStexture *FILE_PTR _50;
+     /* 0x54 */ u8 _54;
+     /* 0x55 */ u8 _unk55[0x3];
+     /* 0x58 */ u8 _58;
+@@ -470,8 +472,8 @@ struct GSmaterialData {
+     /* 0x78 */ GScolor<u8> _78;
+     /* 0x7C */ f32 _7c;
+     /* 0x80 */ GScolor<u8> _80;
+-    /* 0x84 */ GSkeyframeData *mKeyframes;
+-    /* 0x88 */ void *_88;
++    /* 0x84 */ GSkeyframeData *FILE_PTR mKeyframes;
++    /* 0x88 */ void *FILE_PTR _88;
+ 
+     GSmaterialData();
+ };
+@@ -484,12 +486,12 @@ struct GSenvData {
+     /* 0x04 */ f32 mFogStartZ;
+     /* 0x08 */ f32 mFogEndZ;
+     /* 0x0C */ GScolor<u8> mFogColor;
+-    /* 0x10 */ GStexture *_10;
+-    /* 0x14 */ GStexture *_14;
+-    /* 0x18 */ GSlightData *_18;
+-    /* 0x1C */ GSlightData *_1c;
+-    /* 0x20 */ GSlightData *_20;
+-    /* 0x24 */ void *_24;
++    /* 0x10 */ GStexture *FILE_PTR _10;
++    /* 0x14 */ GStexture *FILE_PTR _14;
++    /* 0x18 */ GSlightData *FILE_PTR _18;
++    /* 0x1C */ GSlightData *FILE_PTR _1c;
++    /* 0x20 */ GSlightData *FILE_PTR _20;
++    /* 0x24 */ void *FILE_PTR _24;
+ 
+     GSenvData();
+ };
+@@ -498,17 +500,17 @@ struct GSenvData {
+ // size: 0x2C
+ struct GSsceneData {
+     /* 0x00 */ Version mVersion;
+-    /* 0x08 */ GSobjectData **mObjectList;
+-    /* 0x0c */ GStexture **mTextureList;
+-    /* 0x10 */ GSmeshRenderSettings **mRenderSettingsList;
+-    /* 0x14 */ GSmaterialData **mMaterialList;
++    /* 0x08 */ GSobjectData *FILE_PTR *FILE_PTR mObjectList;
++    /* 0x0c */ GStexture *FILE_PTR *FILE_PTR mTextureList;
++    /* 0x10 */ GSmeshRenderSettings *FILE_PTR *FILE_PTR mRenderSettingsList;
++    /* 0x14 */ GSmaterialData *FILE_PTR *FILE_PTR mMaterialList;
+     /* 0x18 */ u16 mObjectCount;
+     /* 0x1a */ u16 mTextureCount;
+     /* 0x1c */ u16 mRenderSettingsCount;
+     /* 0x1e */ u16 mMaterialCount;
+     /* 0x20 */ u32 _20;
+-    /* 0x24 */ GSenvData *mEnvData;
+-    /* 0x28 */ void *_28;
++    /* 0x24 */ GSenvData *FILE_PTR mEnvData;
++    /* 0x28 */ void *FILE_PTR _28;
+ 
+     GSsceneData();
+ };
+@@ -516,38 +518,38 @@ struct GSsceneData {
+ // size: >= 0x24
+ struct Unk801E3920 {
+     /* 0x00 */ Version mVersion;
+-    /* 0x08 */ GSobjectData *mObject;
+-    /* 0x0C */ GStexture **mTextureList;
+-    /* 0x10 */ GSmeshRenderSettings **mRenderSettingsList;
+-    /* 0x14 */ GSmaterialData **mMaterialList;
++    /* 0x08 */ GSobjectData *FILE_PTR mObject;
++    /* 0x0C */ GStexture *FILE_PTR *FILE_PTR mTextureList;
++    /* 0x10 */ GSmeshRenderSettings *FILE_PTR *FILE_PTR mRenderSettingsList;
++    /* 0x14 */ GSmaterialData *FILE_PTR *FILE_PTR mMaterialList;
+     /* 0x18 */ u16 mTextureCount;
+     /* 0x1A */ u16 mRenderSettingsCount;
+     /* 0x1C */ u16 mMaterialCount;
+-    /* 0x20 */ void *_20;
++    /* 0x20 */ void *FILE_PTR _20;
+ };
+ 
+ // size: >= 0x20
+ struct Unk801E3C94 {
+     /* 0x00 */ Version mVersion;
+-    /* 0x08 */ GStexture **mTextureList;
++    /* 0x08 */ GStexture *FILE_PTR *FILE_PTR mTextureList;
+     /* 0x0C */ u16 mTextureCount;
+     /* 0x10 */ u32 mRenderSettingsType;
+-    /* 0x14 */ GSmeshRenderSettings *mRenderSettings;
+-    /* 0x18 */ GSmaterialData *mMaterial;
+-    /* 0x1C */ void *_1c;
++    /* 0x14 */ GSmeshRenderSettings *FILE_PTR mRenderSettings;
++    /* 0x18 */ GSmaterialData *FILE_PTR mMaterial;
++    /* 0x1C */ void *FILE_PTR _1c;
+ };
+ 
+ // size: >= 0x24
+ struct Unk801E3F48 {
+     /* 0x00 */ Version mVersion;
+-    /* 0x08 */ GStexture **mTextureList;
+-    /* 0x0C */ GSmeshRenderSettings **mRenderSettingsList;
+-    /* 0x10 */ GSmaterialData **mMaterialList;
++    /* 0x08 */ GStexture *FILE_PTR *FILE_PTR mTextureList;
++    /* 0x0C */ GSmeshRenderSettings *FILE_PTR *FILE_PTR mRenderSettingsList;
++    /* 0x10 */ GSmaterialData *FILE_PTR *FILE_PTR mMaterialList;
+     /* 0x14 */ u16 mTextureCount;
+     /* 0x16 */ u16 mRenderSettingsCount;
+     /* 0x18 */ u16 mMaterialCount;
+-    /* 0x1C */ GSmodelData *mModel;
+-    /* 0x20 */ void *_20;
++    /* 0x1C */ GSmodelData *FILE_PTR mModel;
++    /* 0x20 */ void *FILE_PTR _20;
+ };
+ 
+ void fn_801E0A54(GSchannelData *channelData, u32 baseAddr);
+diff --git a/include/gs/render/GStexture.hpp b/include/gs/render/GStexture.hpp
+index 08e4d346..e232c093 100644
+--- a/include/gs/render/GStexture.hpp
++++ b/include/gs/render/GStexture.hpp
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include "pc/file_data.hpp"
++
+ #include <revolution.h>
+ 
+ #define GS_TEX_MAX_MIPMAPS 8
+@@ -49,13 +51,16 @@ public: // TODO(samm) Make private(?)
+     /* 0x18 */ GXTexFilter mMinFilter;
+     /* 0x1c */ GXTexFilter mMagFilter;
+     /* 0x20 */ s32 mFilterFlags;
+-    /* 0x24 */ void *_24;
+-    /* 0x28 */ void *mMipmaps[GS_TEX_MAX_MIPMAPS];
+-    /* 0x48 */ void *mTlutData;
++    /* 0x24 */ void *FILE_PTR _24;
++    /* 0x28 */ void *FILE_PTR mMipmaps[GS_TEX_MAX_MIPMAPS];
++    /* 0x48 */ void *FILE_PTR mTlutData;
+     /* 0x4c */ u32 mDataSize;
+     /* 0x50 */ u32 _50;
+-    /* 0x54 */ GXTexObj mTexObj;
+-    /* 0x74 */ GXTlutObj mTlutObj;
++    // In the port the objects of GX are larger than in the file, so they are kept elsewhere
++    /* 0x54 */ u8 _unk54[0x2C];
++
++    GXTexObj *getTexObj();
++    GXTlutObj *getTlutObj();
+ 
+     bool isCompatibleFormat(GStextureFormat format) const;
+     void fn_8023E2D0();
+diff --git a/include/pc/file_data.hpp b/include/pc/file_data.hpp
+new file mode 100644
+index 00000000..ecbe3003
+--- /dev/null
++++ b/include/pc/file_data.hpp
+@@ -0,0 +1,47 @@
++#pragma once
++
++#include <revolution/types.h>
++
++// A pointer that takes 4 bytes, for structures that lie over data from a file. The game's memory is below 4 GB.
++template <typename T>
++struct LowPtr {
++    u32 mAddress;
++
++    operator T *() const {
++        return (T *)(unsigned long long)mAddress;
++    }
++    T *operator->() const {
++        return (T *)(unsigned long long)mAddress;
++    }
++    T *operator=(T *p) {
++        mAddress = (u32)(unsigned long long)p;
++        return p;
++    }
++};
++
++// The same as a built-in type of the compiler. It cannot be set to an address before the program runs, so the static tables
++// go through FILE_ADDRESS.
++#define FILE_PTR __ptr32
++#define FILE_ADDRESS(type, p) ((type *FILE_PTR)(u32)(unsigned long long)(p))
++
++// The address of a function in 4 bytes. The program itself is loaded below 2 GB. F is the type of a function pointer.
++template <typename F>
++struct FileCallback {
++    u32 mAddress;
++
++    operator F() const {
++        return (F)(unsigned long long)mAddress;
++    }
++    F operator=(F f) {
++        mAddress = (u32)(unsigned long long)f;
++        return f;
++    }
++};
++
++// Turns count big-endian 32-bit values into the PC's order, in place
++static inline void swapWords(void *p, u32 count) {
++    u32 *w = (u32 *)p;
++    for (u32 i = 0; i < count; i++) {
++        w[i] = __builtin_bswap32(w[i]);
++    }
++}
+diff --git a/src/.unsorted/80007AC4.cpp b/src/.unsorted/80007AC4.cpp
+index 0b75c342..6f03106a 100644
+--- a/src/.unsorted/80007AC4.cpp
++++ b/src/.unsorted/80007AC4.cpp
+@@ -20,9 +20,9 @@
+ #include "common.hpp"
+ 
+ // The game replaces the output functions of the SDK by empty ones.
+-__declspec(weak) void OSReport(const char *msg, ...) {}
++__declspec(weak) void PBR_OSReport(const char *msg, ...) {}
+ 
+-__declspec(weak) void OSVReport(const char *msg, va_list list) {}
++__declspec(weak) void PBR_OSVReport(const char *msg, va_list list) {}
+ 
+ // Alignment of the files in the cache.
+ #define FILE_ALIGNMENT 0x20
+diff --git a/src/.unsorted/80032E60.cpp b/src/.unsorted/80032E60.cpp
+index aac7846d..75ad85a5 100644
+--- a/src/.unsorted/80032E60.cpp
++++ b/src/.unsorted/80032E60.cpp
+@@ -14,15 +14,15 @@ void fn_80032E64(Unk80032E60 *arg0, Unk80032E64 *arg1) {
+     // The pointer fields of the chunk hold offsets from the start of its body until they are turned into pointers
+     // here.
+     for (s32 i = 0; arg0->_4[i] != NULL; i++) {
+-        arg0->_4[i] = (Unk80032EEC **)((u32)arg1 + (u32)arg0->_4[i]);
+-        for (Unk80032EEC **entry = arg0->_4[i]; *entry != NULL; entry++) {
+-            *entry = (Unk80032EEC *)((u32)arg1 + (u32)*entry);
++        arg0->_4[i] = (Unk80032EEC *FILE_PTR *FILE_PTR)((u32)(unsigned long long)arg1 + (u32)(unsigned long long)arg0->_4[i]);
++        for (Unk80032EEC *FILE_PTR *entry = arg0->_4[i]; *entry != NULL; entry++) {
++            *entry = (Unk80032EEC *FILE_PTR)((u32)(unsigned long long)arg1 + (u32)(unsigned long long)*entry);
+         }
+     }
+ }
+ 
+ // TODO Name: only called by fn_80032EEC
+-Unk80032EEC **fn_80032EC0(Unk80032E60 *arg0, s32 arg1) {
++Unk80032EEC *FILE_PTR *fn_80032EC0(Unk80032E60 *arg0, s32 arg1) {
+     if (arg1 < 0 || arg1 >= arg0->_0) {
+         return NULL;
+     }
+@@ -31,7 +31,7 @@ Unk80032EEC **fn_80032EC0(Unk80032E60 *arg0, s32 arg1) {
+ 
+ // TODO Name: called by fn_8003967C of unit 80036F88; the kind of each entry (0 to 3) decides how its id is checked
+ s8 *fn_80032EEC(Unk80032E60 *arg0, s32 arg1, s32 arg2, u16 arg3) {
+-    Unk80032EEC **list = fn_80032EC0(arg0, arg1);
++    Unk80032EEC *FILE_PTR *list = fn_80032EC0(arg0, arg1);
+     if (list == NULL) {
+         return NULL;
+     }
+diff --git a/src/.unsorted/8022910C.cpp b/src/.unsorted/8022910C.cpp
+index f4c16748..938d1c3d 100644
+--- a/src/.unsorted/8022910C.cpp
++++ b/src/.unsorted/8022910C.cpp
+@@ -36,7 +36,9 @@ void fn_8022910C(const char *message) {}
+ 
+ // The thread of a function of a script.
+ // TODO GSthreadManager passes a thread only its GSthreadHandle, which has these in mParams.
+-void fn_80229110(GSscript::Tiga *script, s32 id) {
++void fn_80229110(GSthreadHandle *thread) {
++    GSscript::Tiga *script = (GSscript::Tiga *)thread->mParams[0].asPointer;
++    s32 id = thread->mParams[1].asInt;
+     OSInitFastCast();
+     script->fn_8022AD28(id, fn_8000739C());
+     while (script->fn_8022A900(id)) {
+@@ -437,7 +439,7 @@ bool Tiga::fn_8022A028(CChank *file) {
+     if (block != NULL) {
+         s32 *arrays = block->getHeader();
+         _96C = arrays[0];
+-        _970 = (Unk8022DB40 **)(arrays + 4);
++        _970 = (Unk8022DB40 *FILE_PTR *)(arrays + 4);
+         for (s32 i = 0; i < _96C; i++) {
+             _970[i] = (Unk8022DB40 *)((u8 *)arrays + (u32)_970[i]);
+             _970[i]->mIndex = i;
+@@ -827,17 +829,17 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+             }
+             case 2: {
+                 u8 type = state->mPC->_1;
+-                u16 index = state->mPC->_2.asU16;
++                u16 index = state->mPC->getU16();
+                 thread->mState.mSP--;
+                 thread->mState.mSP->_0 = type;
+                 thread->mState.mSP->_2 = 0;
+                 if (type <= 2) {
+                     state->mPC++;
+-                    thread->mState.mSP->_4.asInt = *(const s32 *)state->mPC;
++                    thread->mState.mSP->_4.asInt = state->mPC->getWord();
+                 } else if (type == 8) {
+                     thread->mState.mSP->_0 = 1;
+                     state->mPC++;
+-                    thread->mState.mSP->_4.asInt = *(const s32 *)state->mPC;
++                    thread->mState.mSP->_4.asInt = state->mPC->getWord();
+                 } else if (type == 3) {
+                     thread->mState.mSP->_4.asString = _958 + index;
+                 } else if (type == 4) {
+@@ -853,19 +855,19 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+                 thread->mState.mSP--;
+                 thread->mState.mSP->_2 = 0;
+                 thread->mState.mSP->_0 = state->mPC->_1;
+-                thread->mState.mSP->_4.asInt = state->mPC->_2.asU16;
++                thread->mState.mSP->_4.asInt = state->mPC->getU16();
+                 state->mPC++;
+                 break;
+             case 19:
+                 thread->mState.mSP--;
+                 thread->mState.mSP->_2 = 0;
+                 thread->mState.mSP->_0 = state->mPC->_1;
+-                thread->mState.mSP->_4.asInt = state->mPC->_2.asS16;
++                thread->mState.mSP->_4.asInt = state->mPC->getS16();
+                 state->mPC++;
+                 break;
+             case 3: {
+                 u32 kind = state->mPC->_1;
+-                s16 index = state->mPC->_2.asS16;
++                s16 index = state->mPC->getS16();
+                 thread->mState.mSP--;
+                 if ((kind & 0xF) == 0) {
+                     *thread->mState.mSP = mGlobals[index];
+@@ -882,7 +884,7 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+             }
+             case 17: {
+                 u32 kind = state->mPC->_1;
+-                s16 index = state->mPC->_2.asS16;
++                s16 index = state->mPC->getS16();
+                 thread->mState.mSP--;
+                 if ((kind & 0xF) == 0) {
+                     makeVec(&mGlobals[index], state->mPC[1]._1);
+@@ -904,7 +906,7 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+             }
+             case 4: {
+                 u32 kind = state->mPC->_1;
+-                s16 index = state->mPC->_2.asS16;
++                s16 index = state->mPC->getS16();
+                 if ((kind & 0xF) == 0) {
+                     mGlobals[index].clear();
+                     mGlobals[index] = *thread->mState.mSP;
+@@ -926,7 +928,7 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+                 u32 operand = state->mPC->_1;
+                 u32 kind = operand & 0xF;
+                 u32 component = (operand >> 4) & 0xF;
+-                s16 index = state->mPC->_2.asS16;
++                s16 index = state->mPC->getS16();
+                 if (kind == 0) {
+                     fn_802300D8(&mGlobals[index], component, thread->mState.mSP);
+                 } else if (kind == 1) {
+@@ -976,7 +978,7 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+                 break;
+             case 9: {
+                 s32 status =
+-                    fn_8022C1B0(state->mPC->_1, state->mPC->_2.asS16, thread->mState.mSP, &thread->mState._10[0]);
++                    fn_8022C1B0(state->mPC->_1, state->mPC->getS16(), thread->mState.mSP, &thread->mState._10[0]);
+                 lbl_8063F670 = this;
+                 _914 = &thread->mState;
+                 if (status == 1) {
+@@ -1034,7 +1036,7 @@ s32 Tiga::fn_8022B4BC(Unk802293BC *thread) {
+                 state->mPC++;
+                 break;
+             case 16:
+-                thread->_150 = state->mPC->_2.asS16;
++                thread->_150 = state->mPC->getS16();
+                 state->mPC++;
+                 break;
+         }
+diff --git a/src/.unsorted/8044E5B0.cpp b/src/.unsorted/8044E5B0.cpp
+index 1f9fa482..a068fb4c 100644
+--- a/src/.unsorted/8044E5B0.cpp
++++ b/src/.unsorted/8044E5B0.cpp
+@@ -6,7 +6,7 @@
+ 
+ // A header with its rows after it.
+ #define DATA_TABLE(rowCount, rowSize, rows)                                                                            \
+-    {rowCount, rowSize, NULL, 0, rows, rowCount * rowSize, NULL, 0, NULL, {0}, 0, 1}
++    {rowCount, rowSize, NULL, 0, FILE_ADDRESS(void, rows), rowCount * rowSize, NULL, 0, NULL, {0}, 0, 1}
+ 
+ // The floors, read by 8000AAC4.
+ extern u8 lbl_8044E5E0[];
+diff --git a/src/gs/GSfile.cpp b/src/gs/GSfile.cpp
+index 21e671df..dccaa66f 100644
+--- a/src/gs/GSfile.cpp
++++ b/src/gs/GSfile.cpp
+@@ -245,9 +245,6 @@ s32 GSfile::readFile(GSfileHandle *fileHandle, void *buffer, u32 length, u32 off
+     if (fileHandle == NULL) {
+         return -1;
+     }
+-    if ((u32)buffer % 0x20 != 0) {
+-        return -1;
+-    }
+     if (length % 0x20 != 0) {
+         return -1;
+     }
+@@ -266,6 +263,7 @@ s32 GSfile::readFile(GSfileHandle *fileHandle, void *buffer, u32 length, u32 off
+ }
+ 
+ // read file async
++// In the port the buffers need no alignment: the checks for it are left out in the functions below.
+ bool GSfile::readFileAsync(GSfileHandle *fileHandle, void *buffer, u32 length, u32 offset, GSdvdCallback callback) {
+     if (sInitialized == false) {
+         return false;
+@@ -279,9 +277,6 @@ bool GSfile::readFileAsync(GSfileHandle *fileHandle, void *buffer, u32 length, u
+ 
+     fileHandle->mCallback = callback;
+ 
+-    if ((u32)buffer % 0x20 != 0) {
+-        return false;
+-    }
+     if (length % 0x20 != 0) {
+         return false;
+     }
+@@ -311,9 +306,6 @@ s32 GSfile::readFilePrio(GSfileHandle *fileHandle, void *buffer, u32 length, u32
+     if (fileHandle == NULL) {
+         return -1;
+     }
+-    if ((u32)buffer % 0x20 != 0) {
+-        return -1;
+-    }
+     if (length % 0x20 != 0) {
+         return -1;
+     }
+diff --git a/src/gs/GSmenuModule.cpp b/src/gs/GSmenuModule.cpp
+index 24c431f7..a0cd849e 100644
+--- a/src/gs/GSmenuModule.cpp
++++ b/src/gs/GSmenuModule.cpp
+@@ -27,7 +27,7 @@ static GSlightData sLightData;
+ static GSobjectData sObjectData;
+ static GSenvData sEnvData;
+ static GSsceneData sSceneData;
+-static GSobjectData *sObjectList[1];
++static GSobjectData *FILE_PTR sObjectList[1];
+ 
+ GSmenuModule *GSmenuModule::sInstance;
+ 
+@@ -47,15 +47,15 @@ GSmenuModule::GSmenuModule()
+     sInstance = this;
+     memset(mTexts, 0, sizeof(mTexts));
+ 
+-    sLightData.mName = "Menu World Light";
++    sLightData.mName = (char *)"Menu World Light";
+     sLightData.mIndex = 1;
+     sLightData.mLightFlags = 0x1d;
+ 
+-    sRootNodeData.mName = "Menu Root Null";
++    sRootNodeData.mName = (char *)"Menu Root Null";
+     sRootNodeData.mIndex = 0;
+     sRootNodeData.mFirstChild = &sLightData;
+ 
+-    sObjectData.mName = "Menu";
++    sObjectData.mName = (char *)"Menu";
+     sObjectData.mNodeCount = 2;
+     sObjectData.mRootNode = &sRootNodeData;
+     sObjectList[0] = &sObjectData;
+diff --git a/src/gs/GSsceneData.cpp b/src/gs/GSsceneData.cpp
+index f20ed0a5..b52b803a 100644
+--- a/src/gs/GSsceneData.cpp
++++ b/src/gs/GSsceneData.cpp
+@@ -25,15 +25,15 @@
+ 
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+-static inline void fixPointer(T **pointer, u32 baseAddr) {
++static inline void fixPointer(T *FILE_PTR *pointer, u32 baseAddr) {
+     if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
+-        *pointer = (T *)((u32)*pointer + baseAddr);
++        *pointer = (T *FILE_PTR)((u32)*pointer + baseAddr);
+     }
+ }
+ 
+ template <typename T>
+ static inline void initTextureList(T *data, u32 baseAddr) {
+-    GStexture **texList;
++    GStexture *FILE_PTR *texList;
+     u16 texCount;
+     u16 texIndex;
+ 
+@@ -70,7 +70,7 @@ static inline void initTextureList(T *data, u32 baseAddr) {
+ static inline void releaseTextureList(GSsceneData *sceneData) {
+     u16 texCount;
+     u16 texIndex;
+-    GStexture **texList;
++    GStexture *FILE_PTR *texList;
+ 
+     texCount = sceneData->mTextureCount;
+     texList = sceneData->mTextureList;
+@@ -86,7 +86,7 @@ template <typename T>
+ static inline void initRenderSettingsList(T *data, u32 baseAddr) {
+     u16 rsCount;
+     u16 rsIndex;
+-    GSmeshRenderSettings **rsList;
++    GSmeshRenderSettings *FILE_PTR *rsList;
+ 
+     rsCount = data->mRenderSettingsCount;
+     rsList = data->mRenderSettingsList;
+@@ -104,7 +104,7 @@ static inline void initRenderSettingsList(T *data, u32 baseAddr) {
+ static inline void releaseRenderSettingsList(GSsceneData *sceneData) {
+     u16 rsCount;
+     u16 rsIndex;
+-    GSmeshRenderSettings **rsList;
++    GSmeshRenderSettings *FILE_PTR *rsList;
+ 
+     rsCount = sceneData->mRenderSettingsCount;
+     rsList = sceneData->mRenderSettingsList;
+@@ -120,7 +120,7 @@ template <typename T>
+ static inline void initMaterialList(T *data, u32 baseAddr) {
+     u16 matCount;
+     u16 matIndex;
+-    GSmaterialData **matList;
++    GSmaterialData *FILE_PTR *matList;
+ 
+     matCount = data->mMaterialCount;
+     matList = data->mMaterialList;
+@@ -138,7 +138,7 @@ static inline void initMaterialList(T *data, u32 baseAddr) {
+ static inline void releaseMaterialList(GSsceneData *sceneData) {
+     u16 matCount;
+     u16 matIndex;
+-    GSmaterialData **matList;
++    GSmaterialData *FILE_PTR *matList;
+ 
+     matCount = sceneData->mMaterialCount;
+     matList = sceneData->mMaterialList;
+@@ -153,7 +153,7 @@ static inline void releaseMaterialList(GSsceneData *sceneData) {
+ static inline void initObjectList(GSsceneData *sceneData, u32 baseAddr) {
+     u16 objCount;
+     u16 objIndex;
+-    GSobjectData **objList;
++    GSobjectData *FILE_PTR *objList;
+ 
+     objCount = sceneData->mObjectCount;
+     objList = sceneData->mObjectList;
+@@ -169,7 +169,7 @@ static inline void initObjectList(GSsceneData *sceneData, u32 baseAddr) {
+ }
+ 
+ static inline void releaseObjectList(GSsceneData *sceneData) {
+-    GSobjectData **objList;
++    GSobjectData *FILE_PTR *objList;
+     u16 objCount;
+     u16 objIndex;
+ 
+@@ -556,19 +556,19 @@ void fn_801E18F8(GSmaterialData *materialData, const Version *version, u32 baseA
+     fixPointer(&materialData->mName, baseAddr);
+     fixPointer(&materialData->_50, baseAddr);
+ 
+-    GStexture **texSlots = materialData->mTextureSlots;
++    GStexture *FILE_PTR *texSlots = materialData->mTextureSlots;
+     for (u32 i = 0; i < MATERIAL_MAX_TEXTURE_SLOTS; i++, texSlots++) {
+         fixPointer(texSlots, baseAddr);
+     }
+ 
+-    _UnkMaterialData_2 **_unkVar1 = materialData->_2c;
++    _UnkMaterialData_2 *FILE_PTR *_unkVar1 = materialData->_2c;
+     for (u32 i = 0; i < MATERIAL_MAX_TEXTURE_SLOTS; i++, _unkVar1++) {
+         fixPointer(_unkVar1, baseAddr);
+     }
+ 
+     // TODO(samm) Clean up these types!!!
+     u32 _unkVar3 = 0;
+-    _UnkMaterialData_1 *(*_unkVar2)[2] = (_UnkMaterialData_1 * (*)[2]) materialData->_40;
++    _UnkMaterialData_1 *FILE_PTR (*_unkVar2)[2] = (_UnkMaterialData_1 *FILE_PTR(*)[2]) materialData->_40;
+     for (u32 i = 0; i < 2; i++, _unkVar2++) {
+         for (u32 j = 0; j < 2; j++) {
+             fixPointer(&(*_unkVar2)[j], baseAddr);
+@@ -780,7 +780,7 @@ void fn_801E2444(GSmeshData *meshData) {
+     }
+ 
+     if (meshData->_10->mDisplayList) {
+-        delete meshData->_10->mDisplayList;
++        delete (Unk801E2168 *)meshData->_10->mDisplayList;
+         meshData->_10->mDisplayList = NULL;
+     }
+ 
+@@ -1156,11 +1156,11 @@ void fn_801E3920(Unk801E3920 *data, u32 baseAddr) {
+ void fn_801E3BA0(Unk801E3920 *data) {
+     u16 matIndex;
+     u16 matCount;
+-    GSmaterialData **matList;
+-    GSmeshRenderSettings **rsList;
++    GSmaterialData *FILE_PTR *matList;
++    GSmeshRenderSettings *FILE_PTR *rsList;
+     u16 rsIndex;
+     u16 rsCount;
+-    GStexture **texList;
++    GStexture *FILE_PTR *texList;
+     u16 texIndex;
+     u16 texCount;
+ 
+@@ -1220,7 +1220,7 @@ void fn_801E3C94(Unk801E3C94 *data, u32 baseAddr) {
+ void fn_801E3E80(Unk801E3C94 *data) {
+     u16 texIndex;
+     u16 texCount;
+-    GStexture **texList;
++    GStexture *FILE_PTR *texList;
+ 
+     if (data->mMaterial) {
+         fn_801E1C78(data->mMaterial);
+@@ -1263,11 +1263,11 @@ void fn_801E3F48(Unk801E3F48 *data, u32 baseAddr) {
+ void fn_801E41C4(Unk801E3F48 *data) {
+     u16 matIndex;
+     u16 matCount;
+-    GSmaterialData **matList;
+-    GSmeshRenderSettings **rsList;
++    GSmaterialData *FILE_PTR *matList;
++    GSmeshRenderSettings *FILE_PTR *rsList;
+     u16 rsIndex;
+     u16 rsCount;
+-    GStexture **texList;
++    GStexture *FILE_PTR *texList;
+     u16 texIndex;
+     u16 texCount;
+ 
+diff --git a/src/gs/fsys/GSfsys.cpp b/src/gs/fsys/GSfsys.cpp
+index 7fa98601..279afabe 100644
+--- a/src/gs/fsys/GSfsys.cpp
++++ b/src/gs/fsys/GSfsys.cpp
+@@ -68,9 +68,12 @@ bool GSfsys::loadToc() {
+ 
+     GSfile::closeFile(tocHandle);
+ 
++    swapWords(&sToc->mCount, 1);
++    swapWords(&sToc->mTableOffset, 1);
+     GStocEntry *tocEntry = getTocTableStart();
+     for (u32 i = 0; i < sToc->mCount; i++, tocEntry++) {
+-        tocEntry->mName = (char *)((u8 *)sToc + (u32)tocEntry->mName);
++        swapWords(tocEntry, 3);
++        tocEntry->mName = (char *)((u8 *)sToc + tocEntry->mName.mAddress);
+         tocEntry->mFlags = 0;
+     }
+ 
+@@ -307,7 +310,7 @@ bool GSfsys::getFsysPath(GSfsysHandle *fsysHandle, char *outPath) {
+         return false;
+     }
+ 
+-    sprintf(outPath, "%s.fsys", tocEntry->mName);
++    sprintf(outPath, "%s.fsys", (char *)tocEntry->mName);
+     return true;
+ }
+ 
+@@ -528,6 +531,7 @@ void GSfsys::readFsysSizeCallback(s32 result, GSfileHandle *fileHandle) {
+         return;
+     }
+ 
++    swapWords(&sCurrentFsysHeader->mSize, 1);
+     fsysHandle->mTocEntry->mSize = sCurrentFsysHeader->mSize;
+     sCurrentFsysHeader = NULL;
+     setFsysNextState(fsysHandle, FSYS_STATE_BEGIN_REQUEST);
+@@ -653,6 +657,9 @@ void GSfsys::doFsysState(GSfsysHandle *fsysHandle) {
+     OSRestoreInterrupts(intEnabled);
+ }
+ 
++// In the port: gives a file the byte order and the pointers of the PC
++void pbr_convertFile(u32 fsysId, u32 fileId, u32 type, u32 size);
++
+ void GSfsys::foregroundTaskCallback(u32 taskId, void *userParam) {
+     GSfsysEntryHandle *fsysEntryHandle, *next;
+ 
+@@ -674,6 +681,9 @@ void GSfsys::foregroundTaskCallback(u32 taskId, void *userParam) {
+             if (getFsysEntryIndex(fsysHandle, fsysHandle->mNextFileId) != 0xffff || prevEntry == NULL ||
+                 (prevEntry->mFlags & FSYS_ENTRY_FLAG_FINISHED)) {
+                 GSfsysFileTypeHandler *handler = getHandlerForFileType(fsysEntry->mFileType);
++                if (!fsysHandle->mCancelRequested) {
++                    pbr_convertFile(fsysHandle->mFsysId, fsysEntry->mFileId, fsysEntry->mFileType, fsysEntry->mUnpackedSize);
++                }
+                 if (!fsysHandle->mCancelRequested && handler->_C != NULL) {
+                     if ((fsysEntry->mFlags & FSYS_ENTRY_FLAG_COMPRESSED)) {
+                         handler->_C(fsysHandle->mFsysId, fsysEntry->mFileId, fsysEntry->mUnpackedSize);
+@@ -763,6 +773,7 @@ void GSfsys::decompressLzss(GSfsysEntryHandle *fsysEntryHandle) {
+ 
+         memset(fsysEntryHandle->mRingBuffer, 0, LZSS_RING_BUF_LEN - 18);
+         memcpy(&fsysEntryHandle->mFsysEntry, nextChunk->mBuffer, sizeof(GSlzssHeader));
++        swapWords(&fsysEntryHandle->mFsysEntry.mUnpackedSize, 3);
+ 
+         fsysEntryHandle->mRingBufferIndex = LZSS_RING_BUF_LEN - 18;
+         fsysEntryHandle->mDataFlags = 0;
+@@ -786,7 +797,7 @@ void GSfsys::decompressLzss(GSfsysEntryHandle *fsysEntryHandle) {
+     copyPos = fsysEntryHandle->mCopyPosition;
+     srcPos = fsysEntryHandle->mSourcePosition;
+     writeIdx = fsysEntryHandle->mWriteIndex;
+-    writeBuf = (u8 *)fsysEntryHandle->mInfo->mOutputBuffer;
++    writeBuf = (u8 *)(void *)fsysEntryHandle->mInfo->mOutputBuffer;
+     srcLen = fsysEntryHandle->mFsysEntry.mDataSize;
+     bufLen = gFsysChunkSize;
+     ringBuf = fsysEntryHandle->mRingBuffer;
+@@ -928,7 +939,7 @@ void GSfsys::readUncompressedFile(GSfsysEntryHandle *fsysEntryHandle, bool doCop
+         }
+ 
+         if (doCopy == true) {
+-            void *dst = (u8 *)fsysEntryHandle->mInfo->mOutputBuffer + fsysEntryHandle->mSourcePosition;
++            void *dst = (u8 *)(void *)fsysEntryHandle->mInfo->mOutputBuffer + fsysEntryHandle->mSourcePosition;
+             u32 size = getChunkSize(fsysEntryHandle->mInfo->mPackedSize, fsysEntryHandle->mSourcePosition);
+             memcpy(dst, nextChunk->mBuffer, size);
+         }
+diff --git a/src/gs/fsys/GSfsysChunk.cpp b/src/gs/fsys/GSfsysChunk.cpp
+index 1177f933..1c99f5cd 100644
+--- a/src/gs/fsys/GSfsysChunk.cpp
++++ b/src/gs/fsys/GSfsysChunk.cpp
+@@ -81,7 +81,7 @@ GSfsysChunk *GSfsys::getFreeFsysChunk() {
+     return chunk;
+ }
+ 
+-bool GSfsys::popChunkFromList(GSfsysChunk **list, bool fromFront) {
++bool GSfsys::popChunkFromList(LowPtr<GSfsysChunk> *list, bool fromFront) {
+     BOOL intEnabled = OSDisableInterrupts();
+ 
+     GSfsysChunk *chunk = *list;
+@@ -119,7 +119,7 @@ bool GSfsys::popChunkFromList(GSfsysChunk **list, bool fromFront) {
+     return true;
+ }
+ 
+-void GSfsys::clearChunkList(GSfsysChunk **list) {
++void GSfsys::clearChunkList(LowPtr<GSfsysChunk> *list) {
+     while (true) {
+         if (*list == NULL) {
+             break;
+@@ -128,7 +128,7 @@ void GSfsys::clearChunkList(GSfsysChunk **list) {
+     }
+ }
+ 
+-void GSfsys::prependToChunkList(GSfsysChunk **list, GSfsysChunk *chunk) {
++void GSfsys::prependToChunkList(LowPtr<GSfsysChunk> *list, GSfsysChunk *chunk) {
+     BOOL intEnabled = OSDisableInterrupts();
+ 
+     GSfsysChunk *head = *list;
+@@ -151,7 +151,7 @@ void GSfsys::prependToChunkList(GSfsysChunk **list, GSfsysChunk *chunk) {
+     OSRestoreInterrupts(intEnabled);
+ }
+ 
+-void GSfsys::transferChunkListTail(GSfsysChunk **srcList, GSfsysChunk **dstList) {
++void GSfsys::transferChunkListTail(LowPtr<GSfsysChunk> *srcList, LowPtr<GSfsysChunk> *dstList) {
+     BOOL intEnabled = OSDisableInterrupts();
+ 
+     GSfsysChunk *chunk = *srcList;
+diff --git a/src/gs/fsys/GSfsysRead.cpp b/src/gs/fsys/GSfsysRead.cpp
+index 770bdf16..4434f4e8 100644
+--- a/src/gs/fsys/GSfsysRead.cpp
++++ b/src/gs/fsys/GSfsysRead.cpp
+@@ -485,6 +485,18 @@ void GSfsys::handleFsysDataReady(GSfsysHandle *fsysHandle) {
+     OSRestoreInterrupts(intEnabled);
+ }
+ 
++// The file's tables; the files in it stay as they are
++static void swapFsysTables(GSfsysHeaderEx *fsys) {
++    swapWords(&fsys->mFileCount, 3);
++    swapWords(&fsys->mSize, 2);
++    swapWords(&fsys->mFsysEntryTableOffset, 3);
++    u32 *offsets = (u32 *)((u8 *)fsys + fsys->mFsysEntryTableOffset);
++    swapWords(offsets, fsys->mFileCount);
++    for (u32 i = 0; i < fsys->mFileCount; i++) {
++        swapWords((u8 *)fsys + offsets[i], sizeof(GSfsysEntry) / 4);
++    }
++}
++
+ void GSfsys::directFsysReadCallback(s32 result, GSfileHandle *fileHandle) {
+     GSfsysHandle *fsysHandle = getAssociatedFsysHandle(fileHandle);
+     if (fsysHandle == NULL) {
+@@ -496,6 +508,8 @@ void GSfsys::directFsysReadCallback(s32 result, GSfileHandle *fileHandle) {
+         return;
+     }
+ 
++    swapFsysTables(fsysHandle->mData);
++
+     void *cachedBuffer = allocCachedBuffer(fsysHandle, 0xffff, fsysHandle->mTocEntry->mSize, fsysHandle->mCacheIndex);
+ 
+     if (cachedBuffer != NULL) {
+diff --git a/src/gs/render/802377BC.cpp b/src/gs/render/802377BC.cpp
+index e2b33f64..e358f41f 100644
+--- a/src/gs/render/802377BC.cpp
++++ b/src/gs/render/802377BC.cpp
+@@ -279,10 +279,10 @@ void GSrender::loadTextures() {
+         if (textureFlags & (1 << i)) {
+             texture = *textureList;
+             if (texture->mTlutData) {
+-                GXInitTexObjTlut(&texture->mTexObj, (u8)i);
+-                GXLoadTlut(&texture->mTlutObj, (u8)i);
++                GXInitTexObjTlut(texture->getTexObj(), (u8)i);
++                GXLoadTlut(texture->getTlutObj(), (u8)i);
+             }
+-            GXLoadTexObj(&texture->mTexObj, (GXTexMapID)(u8)i);
++            GXLoadTexObj(texture->getTexObj(), (GXTexMapID)(u8)i);
+             texture->mFlags &= ~(1 << 0);
+         }
+     }
+diff --git a/src/gs/render/GStexture.cpp b/src/gs/render/GStexture.cpp
+index 864365b7..0dc30962 100644
+--- a/src/gs/render/GStexture.cpp
++++ b/src/gs/render/GStexture.cpp
+@@ -122,8 +122,8 @@ static void fn_8023D29C(GStexture *texture) {
+             case 3: paletteFormat = GX_TL_RGB5A3; break;
+         }
+ 
+-        GXInitTlutObj(&texture->mTlutObj, texture->mTlutData, paletteFormat, paletteSize);
+-        GXInitTexObjCI(&texture->mTexObj,
++        GXInitTlutObj(texture->getTlutObj(), texture->mTlutData, paletteFormat, paletteSize);
++        GXInitTexObjCI(texture->getTexObj(),
+                        texture->mMipmaps[0],
+                        texture->mWidth,
+                        texture->mHeight,
+@@ -133,7 +133,7 @@ static void fn_8023D29C(GStexture *texture) {
+                        mipmap,
+                        0);
+     } else {
+-        GXInitTexObj(&texture->mTexObj,
++        GXInitTexObj(texture->getTexObj(),
+                      texture->mMipmaps[0],
+                      texture->mWidth,
+                      texture->mHeight,
+@@ -179,7 +179,7 @@ static void fn_8023D420(GStexture *texture) {
+             break;
+     }
+ 
+-    GXInitTexObjWrapMode(&texture->mTexObj, wrapS, wrapT);
++    GXInitTexObjWrapMode(texture->getTexObj(), wrapS, wrapT);
+ }
+ 
+ static void fn_8023D530(GStexture *texture) {
+@@ -231,7 +231,7 @@ static void fn_8023D530(GStexture *texture) {
+         anisotropy = GX_ANISO_1;
+     }
+ 
+-    GXInitTexObjLOD(&texture->mTexObj,
++    GXInitTexObjLOD(texture->getTexObj(),
+                     minFilter,
+                     texture->mMagFilter == 2 ? GX_LINEAR : GX_NEAR,
+                     0.f,
+diff --git a/src/gs/scene/GSmodel.cpp b/src/gs/scene/GSmodel.cpp
+index 2485501e..db250023 100644
+--- a/src/gs/scene/GSmodel.cpp
++++ b/src/gs/scene/GSmodel.cpp
+@@ -672,7 +672,7 @@ _UnkModelStruct_1::~_UnkModelStruct_1() {
+         _UnkModelData_2 *set = _4._c;
+         for (u16 i = 0; i < mModelData->_6; i++, set++, orig++) {
+             if (set->mTexCoords != orig->mTexCoords) {
+-                delete[] set->mTexCoords;
++                delete[] (GSvec2 *)set->mTexCoords;
+             }
+         }
+         delete[] _4._c;

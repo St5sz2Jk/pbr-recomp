@@ -1,0 +1,36 @@
+"""Compiles the game files of work/decomp, with the sound library and its driver, and packs them into work/out/libgame.a.
+Files in tools/not-compiled.txt are expected to fail; any other failure is an error."""
+import os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+tree, obj, out = root / 'work/decomp', root / 'work/obj', root / 'work/out'
+expected = {l.split('#')[0].strip() for l in open(root / 'tools/not-compiled.txt')} - {''}
+flags = open(root / 'tools/game-flags.txt').read().split() + ['-I' + str(root / 'work/gen')]
+
+
+def build(f):
+    o = obj / (str(f).replace('/', '__') + '.o')
+    o.unlink(missing_ok=True)
+    lang = ['clang++', '-std=gnu++98', '-fno-exceptions', '-fno-operator-names'] if f.suffix == '.cpp' else ['clang', '-std=gnu99', '-Ilibs/RVL_SDK/include/private']
+    r = subprocess.run(lang + flags + ['-c', str(f), '-o', str(o)], cwd=tree, capture_output=True, text=True, errors='replace')
+    return str(f), o, r
+
+
+libraries = ['nw4r/src/snd/*.cpp', 'nw4r/src/ut/ut_*Stream.cpp', 'nw4r/src/ut/ut_LinkList.cpp', 'RVL_SDK/src/ax/*.c', 'RVL_SDK/src/axfx/*.c']
+files = sorted(p.relative_to(tree) for p in (tree / 'src').rglob('*') if p.suffix in ('.c', '.cpp'))
+files += sorted(p.relative_to(tree) for l in libraries for p in (tree / 'libs').glob(l) if p.name != 'ut_CharStrmReader.cpp')
+with ThreadPoolExecutor(os.cpu_count()) as pool:
+    results = list(pool.map(build, files))
+good = [str(o) for _, o, r in results if r.returncode == 0]
+bad = {f: r for f, _, r in results if r.returncode}
+print(len(good), 'of', len(files), 'game files compiled')
+for f in sorted(expected - set(bad)):
+    print('compiles now, remove it from not-compiled.txt:', f)
+for f in sorted(set(bad) - expected):
+    print('NEW FAILURE', f, '\n  ', '\n   '.join(re.findall(r'.*error:.*', bad[f].stderr)[:5]))
+lib = out / 'libgame.a'
+lib.unlink(missing_ok=True)
+subprocess.run(['ar', 'rcs', str(lib)] + good, check=True)
+sys.exit(bool(set(bad) - expected))

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 20:05:30 -0500
+Subject: [PATCH] Port: draw the last row and column of the screen
+
+---
+ src/gs/GSvideo.cpp | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/src/gs/GSvideo.cpp b/src/gs/GSvideo.cpp
+index d4fae733..46f120b8 100644
+--- a/src/gs/GSvideo.cpp
++++ b/src/gs/GSvideo.cpp
+@@ -577,8 +577,7 @@ void GSvideo::setScissor(u32 xOrig, u32 yOrig, u32 width, u32 height) {
+     if (&yMax != NULL) {
+         *(&yMax) = mRenderMode.efbHeight;
+     }
+-    --xMax;
+-    --yMax;
++    // Port: the console version lowers both by one here, which leaves the last row and column black. A TV hides them.
+ 
+     // TODO(samm) Revisit all this casting
+     if (xOrig > xMax) {

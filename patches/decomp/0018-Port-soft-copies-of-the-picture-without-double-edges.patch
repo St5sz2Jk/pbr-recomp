@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 01:51:55 -0500
+Subject: [PATCH] Port: soft copies of the picture without double edges, smooth
+ letters for the font of polygons
+
+---
+ include/pc/soft_copy.hpp   |  9 +++++++++
+ src/.unsorted/801FB42C.cpp | 25 ++++++++++++++++++++-----
+ src/.unsorted/80249D38.cpp | 38 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 67 insertions(+), 5 deletions(-)
+ create mode 100644 include/pc/soft_copy.hpp
+
+diff --git a/include/pc/soft_copy.hpp b/include/pc/soft_copy.hpp
+new file mode 100644
+index 00000000..49fc3fac
+--- /dev/null
++++ b/include/pc/soft_copy.hpp
+@@ -0,0 +1,9 @@
++#pragma once
++
++#include "gs/render/GStexture.hpp"
++
++// Copies of the picture for the glow, the depth of field and the trail of the last picture; see src/game/soft_copy.cpp of the port
++void pbr_copySoft(GStexture *texture, f32 distance);
++void pbr_copyLast(const GStexture *like);
++GStexture *pbr_lastPicture();
++f32 pbr_lastAlpha(f32 alpha);
+diff --git a/src/.unsorted/801FB42C.cpp b/src/.unsorted/801FB42C.cpp
+index 883c3e01..635fed41 100644
+--- a/src/.unsorted/801FB42C.cpp
++++ b/src/.unsorted/801FB42C.cpp
+@@ -1,3 +1,4 @@
++#include "pc/soft_copy.hpp"
+ #include ".unsorted/801FB42C.hpp"
+ 
+ #include ".unsorted/8024052C.hpp"
+@@ -185,7 +186,7 @@ void GSfilterModule::fn_801FB9AC() {
+     GSrender::sInstance->setNumIndStages(0);
+     GSrender::sInstance->setDrawVertexFormat(fn_8023CF1C(5));
+     GSrender::sInstance->setBlend(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA);
+-    GSrender::sInstance->setTexture(0, _418);
++    GSrender::sInstance->setTexture(0, pbr_lastPicture());
+     GSrender::sInstance->setIndTexStageDirect(0);
+     GSrender::sInstance->setTevStage(0, 0, 0, 0xff);
+     GSrender::sInstance->setTevSwapMode(0, 0, 0);
+@@ -194,7 +195,7 @@ void GSfilterModule::fn_801FB9AC() {
+     GSrender::sInstance->setTevAlphaOp(0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+     GSrender::sInstance->setTevAlphaIn(0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+ 
+-    GScolor<u8> color(255, 255, 255, f32tou8(0.5f + 255.f * _450));
++    GScolor<u8> color(255, 255, 255, f32tou8(0.5f + 255.f * pbr_lastAlpha(_450)));
+     GSrender::sInstance->setTevKColor(0, &color);
+     fn_801FB8EC();
+ }
+@@ -554,8 +555,22 @@ void GSfilterModule::fn_801FE14C() {
+             if (depth) {
+                 GSrender::sInstance->fn_8023F5E8(_414, GS_CTF_Z16, 0, 0);
+             }
+-            GSrender::sInstance->fn_8023F5E8(_418, GS_TF_RGBA8, 0, 0);
+-            _454 = true;
++            if (_40e) {
++                pbr_copyLast(_418);
++                _454 = true;
++            }
++            // Mode 1 moves two copies apart, by half of the distance each
++            f32 distance = 0.f;
++            if (glow) {
++                distance = 0.1f * u8tof32(_431) * (_434 == 1 ? 0.5f : 1.f);
++            }
++            if (depth) {
++                f32 other = 0.1f * u8tof32(_448) * (_44c == 1 ? 0.5f : 1.f);
++                if (other > distance) {
++                    distance = other;
++                }
++            }
++            pbr_copySoft(_418, distance);
+             GSrender::sInstance->invalidateAfterCopy();
+             if (glow) {
+                 fn_801FC920();
+@@ -564,7 +579,7 @@ void GSfilterModule::fn_801FE14C() {
+                 fn_801FCEE4();
+             }
+         } else if (_40e) {
+-            GSrender::sInstance->fn_8023F5E8(_418, GS_TF_RGBA8, 0, 0);
++            pbr_copyLast(_418);
+             _454 = true;
+             GSrender::sInstance->invalidateAfterCopy();
+         }
+diff --git a/src/.unsorted/80249D38.cpp b/src/.unsorted/80249D38.cpp
+index b615d426..0e616445 100644
+--- a/src/.unsorted/80249D38.cpp
++++ b/src/.unsorted/80249D38.cpp
+@@ -16,6 +16,8 @@
+ /* 0x803FD8F0 */ static const u16 lbl_803FD8F0[10] = {22, 18, 13, 22, 18, 13, 18, 13, 18, 13};
+ #ifdef PBR_PC
+ // src/game/sharp_text.cpp of the port: the glyph in the resolution of the screen, NULL if the screen has that of the Wii
++GStexture *pbr_sharpLetter(u16 code, const Unk80249D38_D40_8 *shape, const Unk80249D38_D40_8 *bar);
++void pbr_drawLetter(f32 x, f32 y, f32 scaleX, f32 scaleY, const GScolor<u8> &color);
+ GStexture *pbr_sharpGlyph(const u8 *pixels, u32 width, s32 first, s32 last, s32 base, s32 fontBase, u16 glyph, const u16 *glyphs);
+ #endif
+ 
+@@ -1689,6 +1691,42 @@ void Unk80249D38::fn_8024E7F8(u16 code, s16 dx, s16 dy, s16 scale, u8 flags, BOO
+         f32 screenX = lbl_8063F8DC / 32.0f + dx;
+         f32 screenY = lbl_8063F8E0 / 32.0f + dy;
+         if (screenX >= -790.0f && screenX <= 790.0f && screenY >= -630.0f && screenY <= 630.0f) {
++#ifdef PBR_PC
++            GStexture *letter = NULL;
++            if (!(flags & 0x28)) {
++                const Unk80249D38_D40_8 *bar = NULL; // the l is one upright stroke
++                for (s16 glyph = 0; glyph < _D3C && bar == NULL; glyph++) {
++                    if (_D40[glyph]._0 == 'l') {
++                        bar = _D40[glyph]._8;
++                    }
++                }
++                letter = pbr_sharpLetter(code, shape, bar);
++            }
++            if (letter != NULL) {
++                x = dx + lbl_8063F8DC / 32.0f - left;
++                y = dy + lbl_8063F8E0 / 32.0f;
++                GSrender::sInstance->fn_802380BC(_D24);
++                GSrender::sInstance->setTexture(0, letter);
++                if (flags & 1) {
++                    color = _D4C;
++                    color.a = color.a * _D48.a / 255;
++                    pbr_drawLetter(x + 15.0f * scaleX, y + 12.0f * scaleY, scaleX, scaleY, color);
++                }
++                if (flags & 4) {
++                    static const f32 around[8][2] = {
++                        {1, 0}, {0.7f, 0.7f}, {0, 1}, {-0.7f, 0.7f}, {-1, 0}, {-0.7f, -0.7f}, {0, -1}, {0.7f, -0.7f}};
++                    color = _D50;
++                    color.a = color.a * _D48.a / 255;
++                    for (i = 0; i < 8; i++) {
++                        pbr_drawLetter(x + around[i][0] * (1.0f + scaleX), y + around[i][1] * (1.0f + scaleY), scaleX, scaleY, color);
++                    }
++                }
++                pbr_drawLetter(x, y, scaleX, scaleY, _D48);
++                GSrender::sInstance->fn_802380BC(_D20);
++                lbl_8063F8DC += advance;
++                return;
++            }
++#endif
+             // The outline follows the strips.
+             point = shape->_A;
+             count = shape->_8;

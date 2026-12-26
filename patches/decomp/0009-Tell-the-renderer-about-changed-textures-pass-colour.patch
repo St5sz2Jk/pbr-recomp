@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 19:08:23 -0500
+Subject: [PATCH] Tell the renderer about changed textures, pass colours and
+ the font palette in the PC's order, and recognise addresses in files the same
+ way everywhere
+
+---
+ libs/RVL_SDK/include/revolution/gx/GXVert.h |  5 +++++
+ src/.unsorted/80249D38.cpp                  |  9 +++++++++
+ src/gs/GSsceneData.cpp                      |  2 +-
+ src/gs/render/GStexture.cpp                 | 14 +++++++++++++-
+ src/gs/scene/GSlensFlare.cpp                |  2 +-
+ 5 files changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXVert.h b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+index cc88808c..6ddada11 100644
+--- a/libs/RVL_SDK/include/revolution/gx/GXVert.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+@@ -90,4 +90,9 @@ GX_INLINE_VERT_FUNC_1PARAM(GXMatrixIndex, u8)
+ }
+ #endif
+ 
++#ifdef PBR_PC
++// The game passes the four bytes of a colour as one u32, which has them in the other order on the PC
++#define GXColor1u32(color) GXColor1u32(__builtin_bswap32(color))
++#endif
++
+ #endif  // REVOLUTION_GX_VERT_H
+diff --git a/src/.unsorted/80249D38.cpp b/src/.unsorted/80249D38.cpp
+index 714708e6..673e45a3 100644
+--- a/src/.unsorted/80249D38.cpp
++++ b/src/.unsorted/80249D38.cpp
+@@ -153,6 +153,15 @@ void Unk80249D38::fn_80249D38(const u16 *glyphs,
+     _00[0]->flush();
+     memset(fn_8023E434(_00[1], 0), 0, 0x20000);
+     _00[1]->flush();
++#ifdef PBR_PC
++    static bool turned = false; // palettes are big-endian
++    if (!turned) {
++        for (i = 0; i < 16; i++) {
++            lbl_80424CA0[i] = __builtin_bswap16(lbl_80424CA0[i]);
++        }
++        turned = true;
++    }
++#endif
+     memcpy(_00[0]->getTlut(), lbl_80424CA0, sizeof(lbl_80424CA0));
+     _00[0]->flushTlut();
+     memcpy(_00[1]->getTlut(), lbl_80424CA0, sizeof(lbl_80424CA0));
+diff --git a/src/gs/GSsceneData.cpp b/src/gs/GSsceneData.cpp
+index b52b803a..cc16dea5 100644
+--- a/src/gs/GSsceneData.cpp
++++ b/src/gs/GSsceneData.cpp
+@@ -26,7 +26,7 @@
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+ static inline void fixPointer(T *FILE_PTR *pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
++    if (baseAddr && *pointer && !FILE_IS_ADDRESS(*pointer)) {
+         *pointer = (T *FILE_PTR)((u32)*pointer + baseAddr);
+     }
+ }
+diff --git a/src/gs/render/GStexture.cpp b/src/gs/render/GStexture.cpp
+index 0dc30962..208cd9d7 100644
+--- a/src/gs/render/GStexture.cpp
++++ b/src/gs/render/GStexture.cpp
+@@ -8,6 +8,12 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC
++// From Aurora: these also tell it that the data is new
++extern "C" void GXInitTexObjData(GXTexObj *obj, const void *data);
++extern "C" void GXInitTlutObjData(GXTlutObj *obj, const void *data);
++#endif
++
+ static GStexture *sTexturePool;
+ static u32 sTexturePoolCount;
+ 
+@@ -16,7 +22,7 @@ static u16 sTileRows[4 * 640];
+ 
+ template <typename T>
+ static inline void relocate(T **pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
++    if (baseAddr && *pointer && !FILE_IS_ADDRESS(*pointer)) {
+         *pointer = (T *)((u32)*pointer + baseAddr);
+     }
+ }
+@@ -603,6 +609,9 @@ void *GStexture::getMipmap(u8 index) const {
+ 
+ void GStexture::flush() {
+     DCStoreRange(*mMipmaps, mDataSize);
++#ifdef PBR_PC
++    GXInitTexObjData(getTexObj(), mMipmaps[0]); // tells the renderer that the pixels are new
++#endif
+     GSrender::sInstance->setFlag((1 << 1));
+ }
+ 
+@@ -612,6 +621,9 @@ void *GStexture::getTlut() const {
+ 
+ void GStexture::flushTlut() {
+     DCStoreRange(*mMipmaps, mDataSize);
++#ifdef PBR_PC
++    GXInitTlutObjData(getTlutObj(), mTlutData);
++#endif
+     GSrender::sInstance->setFlag((1 << 1));
+ }
+ 
+diff --git a/src/gs/scene/GSlensFlare.cpp b/src/gs/scene/GSlensFlare.cpp
+index 27d3a6dd..c5764937 100644
+--- a/src/gs/scene/GSlensFlare.cpp
++++ b/src/gs/scene/GSlensFlare.cpp
+@@ -23,7 +23,7 @@
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+ static inline void fixPointer(T **pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
++    if (baseAddr && *pointer && !FILE_IS_ADDRESS(*pointer)) {
+         *pointer = (T *)((u32)*pointer + baseAddr);
+     }
+ }

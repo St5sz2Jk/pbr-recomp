@@ -1,0 +1,811 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+index 60a64be..f2a86cf 100644
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -151,6 +151,13 @@ extern "C" {
+  */
+ #define GX_AURORA_CLEAR 0x0052
+ 
++/*
++ * GX_AURORA_COPY_BLUR
++ * Command format:
++ *   f32 width, height (EFB coordinates)
++ */
++#define GX_AURORA_COPY_BLUR 0x0053
++
+ #define GX2_SET_POLYGON_OFFSET 0x1000
+ 
+ /*
+@@ -185,6 +192,12 @@ typedef enum _AuroraViewportPolicy {
+  */
+ void AuroraSetViewportPolicy(AuroraViewportPolicy policy);
+ 
++/**
++ * The next GXCopyTex, which must be GX_TF_RGBA8, takes the average of an area of this size (weighted towards its middle)
++ * for every pixel, and keeps the size of GXSetTexCopyDst whatever the size of the content framebuffer is.
++ */
++void AuroraSetCopyBlur(f32 width, f32 height);
++
+ /**
+  * Retrieves the current content framebuffer size.
+  */
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+index 6cfb354..33db2d3 100644
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -56,6 +56,12 @@ void AuroraSetDrawsBlocking(bool blocking) {
+   GX_WRITE_U8(blocking);
+ }
+ 
++void AuroraSetCopyBlur(f32 width, f32 height) {
++  GX_WRITE_AURORA(GX_AURORA_COPY_BLUR);
++  GX_WRITE_F32(width);
++  GX_WRITE_F32(height);
++}
++
+ void GXSetViewportRender(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz) {
+   GX_WRITE_AURORA(GX_AURORA_LOAD_VIEWPORT_RENDER);
+   GX_WRITE_F32(left);
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+index 85c29e7..7a4fc05 100644
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -34,7 +34,16 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+ namespace aurora::gx {
+ void copy_tex(const void* dest, GXBool clear) noexcept {
+   const auto rect = map_logical_scissor(g_gxState.texCopySrc);
+-  const auto [dstWidth, dstHeight] = scale_copy_dst(g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight);
++  const auto [logicalWidth, logicalHeight] = logical_fb_size();
++  Vec2<float> blur{0.f, 0.f};
++  if (g_gxState.texCopyBlur.x > 0.f && logicalWidth != 0 && logicalHeight != 0) {
++    blur = {g_gxState.texCopyBlur.x / static_cast<float>(logicalWidth),
++            g_gxState.texCopyBlur.y / static_cast<float>(logicalHeight)};
++    g_gxState.texCopyBlur = {0.f, 0.f};
++  }
++  const auto [dstWidth, dstHeight] =
++      blur.x > 0.f ? Vec2<uint32_t>{g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight}
++                     : scale_copy_dst(g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight);
+   const auto texCopyFmt = g_gxState.texCopyFmt;
+   const auto copy = texture::resolve_copy_texture({
+       .dest = dest,
+@@ -51,7 +60,7 @@ void copy_tex(const void* dest, GXBool clear) noexcept {
+   const auto clearAlpha = clear && g_gxState.alphaUpdate && efb_has_alpha(g_gxState.pixelFmt);
+   const auto clearDepth = clear && g_gxState.depthUpdate;
+   gfx::resolve_pass_into(copy.handle, rect, clearColor, clearAlpha, clearDepth, g_gxState.clearColor,
+-                         clear_depth_value(), texCopyFmt, g_gxState.pixelFmt);
++                         clear_depth_value(), texCopyFmt, g_gxState.pixelFmt, blur);
+ }
+ 
+ void copy_disp(GXBool clear) noexcept {
+diff --git a/lib/dolphin/vi/vi.cpp b/lib/dolphin/vi/vi.cpp
+index 2f74fa1..958bf8d 100644
+--- a/lib/dolphin/vi/vi.cpp
++++ b/lib/dolphin/vi/vi.cpp
+@@ -49,5 +49,9 @@ bool VIGetWindowFullscreen() { return aurora::window::get_fullscreen(); }
+ void VISetWindowSize(uint32_t width, uint32_t height) { aurora::window::set_window_size(width, height); }
+ void VISetWindowPosition(uint32_t x, uint32_t y) { aurora::window::set_window_position(x, y); }
+ void VICenterWindow() { aurora::window::center_window(); }
++void VILockAspectRatio(int width, int height) {
++  aurora::window::set_locked_aspect(width > 0 && height > 0 ? static_cast<double>(width) / height : 0.0);
++}
++void VIUnlockAspectRatio() { aurora::window::set_locked_aspect(0.0); }
+ void VISetFrameBufferScale(float scale) { aurora::window::set_frame_buffer_scale(scale); }
+ }
+diff --git a/lib/gfx/efb.cpp b/lib/gfx/efb.cpp
+index 6764311..08bc7e0 100644
+--- a/lib/gfx/efb.cpp
++++ b/lib/gfx/efb.cpp
+@@ -16,6 +16,7 @@ AuroraWindowSize g_displaySize{};
+ std::optional<State> g_applied;
+ float g_scale = 0.f;
+ bool g_aspectFit = false;
++double g_lockedAspect = 0.0; // guarded by g_configMutex, as the others
+ 
+ uint32_t extent(double value) {
+   return static_cast<uint32_t>(std::clamp(std::round(value), 1.0, static_cast<double>(UINT32_MAX)));
+@@ -38,6 +39,9 @@ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint3
+                                 float frameBufferScale, bool aspectFit) noexcept {
+   baseWidth = std::max(1u, baseWidth);
+   baseHeight = std::max(1u, baseHeight);
++  if (g_lockedAspect > 0.0) {
++    baseWidth = extent(baseHeight * g_lockedAspect);
++  }
+   if (!std::isfinite(size.scale) || size.scale <= 0.f) {
+     size.scale = 1.f;
+   }
+@@ -84,6 +88,7 @@ void initialize(const AuroraSurfaceDesc& desc) {
+   g_applied.reset();
+   g_scale = 0.f;
+   g_aspectFit = false;
++  g_lockedAspect = 0.0;
+ }
+ 
+ void shutdown() {
+@@ -107,6 +112,16 @@ bool set_scale(float scale) {
+   return true;
+ }
+ 
++bool set_locked_aspect(double aspect) {
++  std::lock_guard lock{g_configMutex};
++  if (g_lockedAspect == aspect) {
++    return false;
++  }
++
++  g_lockedAspect = aspect;
++  return true;
++}
++
+ bool set_aspect_fit(bool fit) {
+   std::lock_guard lock{g_configMutex};
+   if (g_aspectFit == fit) {
+diff --git a/lib/gfx/efb.hpp b/lib/gfx/efb.hpp
+index 98f4951..6e3ac90 100644
+--- a/lib/gfx/efb.hpp
++++ b/lib/gfx/efb.hpp
+@@ -32,5 +32,6 @@ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint3
+ void set_display_size(uint32_t width, uint32_t height, float scale);
+ bool set_scale(float scale);
+ bool set_aspect_fit(bool fit);
++bool set_locked_aspect(double aspect); // width / height, 0 = that of the configured framebuffer
+ 
+ } // namespace aurora::gfx::efb
+diff --git a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
+index 7f05dc6..5b6531c 100644
+--- a/lib/gfx/encoding.cpp
++++ b/lib/gfx/encoding.cpp
+@@ -185,6 +185,25 @@ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, Render
+ #endif
+ }
+ 
++namespace {
++WGPUTexture g_lastCopySource = nullptr; // what the last pass was drawn or resolved to
++
++bool leaves_picture_unchanged(const RenderPass& pass) {
++  if (pass.has_content() || pass.clearDepth || pass.copySourceTexture.Get() != g_lastCopySource) {
++    return false;
++  }
++  if (pass.depthLoadOp == wgpu::LoadOp::Clear || pass.stencilLoadOp == wgpu::LoadOp::Clear) {
++    return false;
++  }
++  for (uint32_t i = 0; i < pass.colorAttachmentCount; ++i) {
++    if (pass.colorAttachments[i].clear || pass.colorAttachments[i].loadOp == wgpu::LoadOp::Clear) {
++      return false;
++    }
++  }
++  return true;
++}
++} // namespace
++
+ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo, uint32_t passIndex) {
+   ZoneScoped;
+   if (!passInfo.sealed) {
+@@ -200,67 +219,81 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
+     return;
+   }
+ 
+-  std::array<wgpu::RenderPassColorAttachment, MaxColorAttachments> attachments{};
+-  for (uint32_t i = 0; i < passInfo.colorAttachmentCount; ++i) {
+-    const auto& source = passInfo.colorAttachments[i];
+-    attachments[i] = {
+-        .view = source.view,
+-        .resolveTarget = source.resolveView,
+-        .loadOp = source.loadOp != wgpu::LoadOp::Undefined ? source.loadOp
+-                                                           : (source.clear ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load),
+-        .storeOp = source.storeOp,
+-        .clearValue =
+-            {
+-                .r = source.clearValue.x(),
+-                .g = source.clearValue.y(),
+-                .b = source.clearValue.z(),
+-                .a = source.clearValue.w(),
+-            },
+-    };
+-  }
+-  wgpu::RenderPassDepthStencilAttachment depthStencilAttachment{};
+-  const wgpu::RenderPassDepthStencilAttachment* depthStencilAttachmentPtr = nullptr;
+-  if (passInfo.depthStencilView) {
+-    depthStencilAttachment = {
+-        .view = passInfo.depthStencilView,
+-        .depthLoadOp = passInfo.hasDepth ? (passInfo.depthLoadOp != wgpu::LoadOp::Undefined
+-                                                ? passInfo.depthLoadOp
+-                                                : (passInfo.clearDepth ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load))
+-                                         : wgpu::LoadOp::Undefined,
+-        .depthStoreOp = passInfo.hasDepth ? passInfo.depthStoreOp : wgpu::StoreOp::Undefined,
+-        .depthClearValue = passInfo.clearDepthValue,
+-        .stencilLoadOp = passInfo.hasStencil ? passInfo.stencilLoadOp : wgpu::LoadOp::Undefined,
+-        .stencilStoreOp = passInfo.hasStencil ? passInfo.stencilStoreOp : wgpu::StoreOp::Undefined,
+-        .stencilClearValue = passInfo.stencilClearValue,
++  // Several copies in a row: nothing was drawn or cleared since the last pass, so its (resolved) picture is still
++  // right.
++  if (!leaves_picture_unchanged(passInfo)) {
++    std::array<wgpu::RenderPassColorAttachment, MaxColorAttachments> attachments{};
++    for (uint32_t i = 0; i < passInfo.colorAttachmentCount; ++i) {
++      const auto& source = passInfo.colorAttachments[i];
++      attachments[i] = {
++          .view = source.view,
++          .resolveTarget = source.resolveView,
++          .loadOp = source.loadOp != wgpu::LoadOp::Undefined
++                        ? source.loadOp
++                        : (source.clear ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load),
++          .storeOp = source.storeOp,
++          .clearValue =
++              {
++                  .r = source.clearValue.x(),
++                  .g = source.clearValue.y(),
++                  .b = source.clearValue.z(),
++                  .a = source.clearValue.w(),
++              },
++      };
++    }
++    wgpu::RenderPassDepthStencilAttachment depthStencilAttachment{};
++    const wgpu::RenderPassDepthStencilAttachment* depthStencilAttachmentPtr = nullptr;
++    if (passInfo.depthStencilView) {
++      depthStencilAttachment = {
++          .view = passInfo.depthStencilView,
++          .depthLoadOp = passInfo.hasDepth ? (passInfo.depthLoadOp != wgpu::LoadOp::Undefined
++                                                  ? passInfo.depthLoadOp
++                                                  : (passInfo.clearDepth ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load))
++                                           : wgpu::LoadOp::Undefined,
++          .depthStoreOp = passInfo.hasDepth ? passInfo.depthStoreOp : wgpu::StoreOp::Undefined,
++          .depthClearValue = passInfo.clearDepthValue,
++          .stencilLoadOp = passInfo.hasStencil ? passInfo.stencilLoadOp : wgpu::LoadOp::Undefined,
++          .stencilStoreOp = passInfo.hasStencil ? passInfo.stencilStoreOp : wgpu::StoreOp::Undefined,
++          .stencilClearValue = passInfo.stencilClearValue,
++      };
++      depthStencilAttachmentPtr = &depthStencilAttachment;
++    }
++    auto label = passInfo.label.empty() ? fmt::format("Render pass {}", passIndex)
++                                        : fmt::format("{} {}", passInfo.label, passIndex);
++    static const bool detailed = getenv("GPU_TIMES") != nullptr;
++    if (detailed) {
++      label += fmt::format(", {} commands", passInfo.commands.size());
++      if (passInfo.resolveTarget) {
++        label += fmt::format(", copies {}x{} to {}x{} format {:x}", passInfo.resolveRect.width,
++                             passInfo.resolveRect.height, passInfo.resolveTarget->size.width,
++                             passInfo.resolveTarget->size.height, static_cast<int>(passInfo.resolveFormat));
++      }
++    }
++    const wgpu::RenderPassDescriptor renderPassDescriptor{
++        .label = label.c_str(),
++        .colorAttachmentCount = passInfo.colorAttachmentCount,
++        .colorAttachments = attachments.data(),
++        .depthStencilAttachment = depthStencilAttachmentPtr,
++        .timestampWrites = webgpu::gpu_prof::pass_writes(label),
+     };
+-    depthStencilAttachmentPtr = &depthStencilAttachment;
+-  }
+-  const auto label = passInfo.label.empty() ? fmt::format("Render pass {}", passIndex)
+-                                            : fmt::format("{} {}", passInfo.label, passIndex);
+-  const wgpu::RenderPassDescriptor renderPassDescriptor{
+-      .label = label.c_str(),
+-      .colorAttachmentCount = passInfo.colorAttachmentCount,
+-      .colorAttachments = attachments.data(),
+-      .depthStencilAttachment = depthStencilAttachmentPtr,
+-      .timestampWrites = webgpu::gpu_prof::pass_writes(label),
+-  };
+ 
+-  auto pass = cmd.BeginRenderPass(&renderPassDescriptor);
+-  render_pass(pass, frame, passInfo);
+-  pass.End();
++    auto pass = cmd.BeginRenderPass(&renderPassDescriptor);
++    render_pass(pass, frame, passInfo);
++    pass.End();
++    g_lastCopySource = passInfo.copySourceTexture.Get();
++  }
+ 
+   if (passInfo.resolveTarget) {
+     const auto& dstSize = passInfo.resolveTarget->size;
+     const bool needsConversion = tex_copy_conv::needs_conversion(passInfo.resolveFormat);
+-    const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
++    const bool needsScaling = passInfo.resolveBlurred ||
++                              dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
+                               dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
+     const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
+-    if (isDepth && passInfo.msaaSamples > 1) {
+-      Log.fatal("Depth tex copies from multisampled EFB targets are not supported");
+-    }
+     const tex_copy_conv::ConvRequest convReq{
+         .fmt = passInfo.resolveFormat,
+         .srcFmt = passInfo.resolveSourceFormat,
++        .multisampledDepth = isDepth && passInfo.msaaSamples > 1,
+         .srcView = isDepth ? passInfo.copySourceDepthView : passInfo.copySourceView,
+         .uniformRange = passInfo.resolveUniformRange,
+         .dst = passInfo.resolveTarget,
+diff --git a/lib/gfx/frame_packet.hpp b/lib/gfx/frame_packet.hpp
+index a49f144..6733317 100644
+--- a/lib/gfx/frame_packet.hpp
++++ b/lib/gfx/frame_packet.hpp
+@@ -96,6 +96,7 @@ struct RenderPass {
+   GXPixelFmt resolveSourceFormat = GX_PF_RGBA6_Z24;
+   ClipRect resolveRect;
+   Range resolveUniformRange;
++  bool resolveBlurred = false;
+   wgpu::Texture snapshotColorDst;
+   wgpu::TextureView snapshotDepthDst;
+   wgpu::Texture snapshotNormalDst;
+diff --git a/lib/gfx/readback/gpu.cpp b/lib/gfx/readback/gpu.cpp
+index 22a8f59..e07d9fb 100644
+--- a/lib/gfx/readback/gpu.cpp
++++ b/lib/gfx/readback/gpu.cpp
+@@ -91,11 +91,10 @@ void initialize() {
+     Log.info("Asynchronous readback is unavailable without core WebGPU features");
+     return;
+   }
+-  if (webgpu::g_graphicsConfig.msaaSamples > 1) {
+-    Log.info("Asynchronous readback is unavailable with MSAA");
+-    return;
++  // The EFB itself cannot be gathered with MSAA (see push_readback_op), but resolved colors and copies can be read
++  if (webgpu::g_graphicsConfig.msaaSamples == 1) {
++    initialize_efb_gather();
+   }
+-  initialize_efb_gather();
+   initialize_copy_pack();
+   set_supported(true);
+ }
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index c2e51f5..4651c55 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -1050,7 +1050,7 @@ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bo
+ 
+ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+                        Vec4<float> clearColorValue, float clearDepthValue, GXTexFmt resolveFormat,
+-                       GXPixelFmt sourceFormat) {
++                       GXPixelFmt sourceFormat, Vec2<float> blur) {
+   // Resolve current render pass
+   auto& prevPass = current_render_passes()[g_recorder.currentRenderPass];
+   prevPass.resolveTarget = std::move(texture);
+@@ -1063,7 +1063,9 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+       .offset = {static_cast<float>(rect.x) / srcW, static_cast<float>(rect.y) / srcH},
+       .scale = {static_cast<float>(rect.width) / srcW, static_cast<float>(rect.height) / srcH},
+       .opaqueAlpha = !gx::efb_has_alpha(sourceFormat),
++      .blur = blur,
+   };
++  prevPass.resolveBlurred = blur.x > 0.f;
+   prevPass.resolveUniformRange = push_uniform(uniforms);
+   enqueue_pass(current_frame_packet(), g_recorder.currentRenderPass);
+   resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
+@@ -1367,7 +1369,7 @@ bool push_readback_op(std::shared_ptr<readback::Job> job, bool efbSource) {
+   }
+   auto& frame = current_frame_packet();
+   if (efbSource) {
+-    if (g_recorder.inOffscreen) {
++    if (g_recorder.inOffscreen || webgpu::g_graphicsConfig.msaaSamples > 1) {
+       return false;
+     }
+     auto& pass = current_render_passes()[g_recorder.currentRenderPass];
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+index 15f52cd..48c019a 100644
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -115,7 +115,7 @@ PipelineRef pipeline_ref(const PipelineConfig& config);
+ 
+ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+                        Vec4<float> clearColorValue, float clearDepthValue, GXTexFmt resolveFormat,
+-                       GXPixelFmt sourceFormat);
++                       GXPixelFmt sourceFormat, Vec2<float> blur = {0.f, 0.f});
+ void copy_disp(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+                float clearDepthValue);
+ void clear_rect(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..8151254 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -5,9 +5,9 @@
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+ inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+-inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+-inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
+-inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
++inline constexpr uint64_t VertexBufferSize = 16777216;  // 16 MiB
++inline constexpr uint64_t IndexBufferSize = 8388608;    // 8 MiB
++inline constexpr uint64_t StorageBufferSize = 50331648; // 48 MiB: models are uploaded once per mesh and pass
+ inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
+ 
+ namespace detail {
+diff --git a/lib/gfx/tex_copy_conv.cpp b/lib/gfx/tex_copy_conv.cpp
+index 62ce96c..77fd168 100644
+--- a/lib/gfx/tex_copy_conv.cpp
++++ b/lib/gfx/tex_copy_conv.cpp
+@@ -29,6 +29,7 @@ struct Uniforms {
+     offset: vec2f,
+     scale: vec2f,
+     opaqueAlpha: u32,
++    blur: vec2f,
+ };
+ @group(0) @binding(2) var<uniform> ubuf: Uniforms;
+ 
+@@ -114,11 +115,35 @@ fn z_byte(z24: u32, shift: u32) -> f32 {
+ )"sv;
+ 
+ static const std::string DepthShaderPreamble = std::string{efb_wgsl::z24()} + std::string{DepthShaderPreambleBody};
++static const std::string DepthShaderPreambleMS = [] {
++  constexpr std::string_view from = "texture_depth_2d";
++  auto source = DepthShaderPreamble;
++  source.replace(source.find(from), from.size(), "texture_depth_multisampled_2d");
++  return source;
++}();
+ 
+ // Passthrough blit (for scaling)
+ static constexpr std::string_view FragPassthrough = R"(
+ @fragment fn fs_main(in: VertexOutput) -> @location(0) vec4f {
+-    return sample_efb(in.uv);
++    if (ubuf.blur.x <= 0.0) {
++        return textureSampleLevel(src, src_samp, in.uv, 0.0) + vec4f(0.0, 0.0, 0.0, f32(ubuf.opaqueAlpha));
++    }
++    // Every sample is the average of up to four pixels, so every second pixel is enough.
++    let pixels = ubuf.blur * vec2f(textureDimensions(src));
++    let count = vec2i(clamp(ceil(pixels * 0.5), vec2f(2.0), vec2f(10.0)));
++    var sum = vec4f(0.0);
++    var weights = 0.0;
++    for (var y = 0; y < count.y; y++) {
++        for (var x = 0; x < count.x; x++) {
++            let at = (vec2f(f32(x), f32(y)) + 0.5) / vec2f(count) - 0.5;
++            let w = (1.0 - abs(at.x) * 2.0) * (1.0 - abs(at.y) * 2.0);
++            let uv = clamp(in.uv + at * ubuf.blur, ubuf.offset, ubuf.offset + ubuf.scale);
++            sum += textureSampleLevel(src, src_samp, uv, 0.0) * w;
++            weights += w;
++        }
++    }
++    let c = sum / weights;
++    return vec4f(c.rgb, select(c.a, 1.0, ubuf.opaqueAlpha != 0u));
+ }
+ )"sv;
+ 
+@@ -373,9 +398,11 @@ static constexpr std::array DepthConvPipelines{
+ 
+ static wgpu::BindGroupLayout g_bindGroupLayout;
+ static wgpu::BindGroupLayout g_depthBindGroupLayout;
++static wgpu::BindGroupLayout g_depthBindGroupLayoutMS;
+ static wgpu::Sampler g_nearestSampler;
+ static wgpu::Sampler g_linearSampler;
+ static absl::flat_hash_map<GXTexFmt, wgpu::RenderPipeline> g_pipelines;
++static absl::flat_hash_map<GXTexFmt, wgpu::RenderPipeline> g_depthPipelinesMS;
+ static wgpu::RenderPipeline g_blitPipeline;
+ static wgpu::BindGroupLayout g_depthSnapshotBindGroupLayout;
+ static wgpu::BindGroupLayout g_depthSnapshotBindGroupLayoutMS;
+@@ -533,7 +560,7 @@ void initialize() {
+   };
+   g_bindGroupLayout = g_device.CreateBindGroupLayout(&bindGroupLayoutDescriptor);
+ 
+-  static constexpr std::array depthBindGroupLayoutEntries{
++  std::array depthBindGroupLayoutEntries{
+       wgpu::BindGroupLayoutEntry{
+           .binding = 0,
+           .visibility = wgpu::ShaderStage::Fragment,
+@@ -552,12 +579,14 @@ void initialize() {
+               },
+       },
+   };
+-  static constexpr wgpu::BindGroupLayoutDescriptor depthBindGroupLayoutDescriptor{
++  wgpu::BindGroupLayoutDescriptor depthBindGroupLayoutDescriptor{
+       .label = "TexCopyConv Depth Bind Group Layout",
+       .entryCount = depthBindGroupLayoutEntries.size(),
+       .entries = depthBindGroupLayoutEntries.data(),
+   };
+   g_depthBindGroupLayout = g_device.CreateBindGroupLayout(&depthBindGroupLayoutDescriptor);
++  depthBindGroupLayoutEntries[0].texture.multisampled = true;
++  g_depthBindGroupLayoutMS = g_device.CreateBindGroupLayout(&depthBindGroupLayoutDescriptor);
+ 
+   g_blitPipeline = create_pipeline({GX_TF_RGBA8, FragPassthrough, webgpu::g_efbFormat, "TexCopyConv Blit"},
+                                    ShaderPreamble, g_bindGroupLayout);
+@@ -571,6 +600,7 @@ void initialize() {
+   if (webgpu::g_hasCoreFeatures) {
+     for (const auto& conv : DepthConvPipelines) {
+       g_pipelines[conv.fmt] = create_pipeline(conv, DepthShaderPreamble, g_depthBindGroupLayout);
++      g_depthPipelinesMS[conv.fmt] = create_pipeline(conv, DepthShaderPreambleMS, g_depthBindGroupLayoutMS);
+       if (conv.outputFormat != to_wgpu(conv.fmt)) {
+         Log.fatal("Output format mismatch for {}", conv.fmt);
+       }
+@@ -600,9 +630,11 @@ void initialize() {
+ 
+ void shutdown() {
+   g_pipelines.clear();
++  g_depthPipelinesMS.clear();
+   g_blitPipeline = {};
+   g_bindGroupLayout = {};
+   g_depthBindGroupLayout = {};
++  g_depthBindGroupLayoutMS = {};
+   g_nearestSampler = {};
+   g_linearSampler = {};
+   g_depthSnapshotBindGroupLayout = {};
+@@ -634,7 +666,7 @@ static void execute(const wgpu::CommandEncoder& cmd, const ConvRequest& req, con
+         },
+     };
+     const wgpu::BindGroupDescriptor bindGroupDescriptor{
+-        .layout = g_depthBindGroupLayout,
++        .layout = req.multisampledDepth ? g_depthBindGroupLayoutMS : g_depthBindGroupLayout,
+         .entryCount = bindGroupEntries.size(),
+         .entries = bindGroupEntries.data(),
+     };
+@@ -687,8 +719,9 @@ static void execute(const wgpu::CommandEncoder& cmd, const ConvRequest& req, con
+ }
+ 
+ void run(const wgpu::CommandEncoder& cmd, const ConvRequest& req) {
+-  const auto it = g_pipelines.find(req.fmt);
+-  if (it == g_pipelines.end()) {
++  const auto& pipelines = req.multisampledDepth ? g_depthPipelinesMS : g_pipelines;
++  const auto it = pipelines.find(req.fmt);
++  if (it == pipelines.end()) {
+     Log.fatal("No copy conversion pipeline for format {}", static_cast<int>(req.fmt));
+   }
+   execute(cmd, req, it->second);
+diff --git a/lib/gfx/tex_copy_conv.hpp b/lib/gfx/tex_copy_conv.hpp
+index 9e6c9d2..4e9016d 100644
+--- a/lib/gfx/tex_copy_conv.hpp
++++ b/lib/gfx/tex_copy_conv.hpp
+@@ -17,13 +17,15 @@ struct alignas(16) Uniforms {
+   Vec2<float> offset;
+   Vec2<float> scale{1.f, 1.f};
+   uint32_t opaqueAlpha = 0;
+-  std::array<uint32_t, 3> _pad{};
++  uint32_t _pad = 0;
++  Vec2<float> blur{0.f, 0.f}; // size of the area for each pixel, as a part of the source
+ };
+ static_assert(sizeof(Uniforms) == 32);
+ 
+ struct ConvRequest {
+   GXTexFmt fmt;
+   GXPixelFmt srcFmt;
++  bool multisampledDepth = false; // srcView has several samples per pixel; the first one is taken
+   wgpu::TextureView srcView; // View of resolved EFB / offscreen color/depth
+   Range uniformRange;        // Uniforms
+   TextureHandle dst;         // Destination texture
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 03dda46..5af0f94 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -462,7 +462,7 @@ bool remove_mipmaps(gfx::ConvertedTexture& texture) noexcept {
+     return false;
+   }
+ 
+-  ByteBuffer data{size};
++  ByteBuffer data{static_cast<size_t>(size)};
+   std::memcpy(data.data(), texture.data.data(), size);
+   texture.mips = 1;
+   texture.data = std::move(data);
+@@ -685,7 +685,7 @@ std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noex
+     return std::nullopt;
+   }
+ 
+-  ByteBuffer blob{n};
++  ByteBuffer blob{static_cast<size_t>(n)};
+   uint8_t* const dst = blob.data();
+   uint64_t o = 0;
+   const auto append = [&](const ByteBuffer& d) noexcept -> bool {
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index e846a89..0ad4362 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -807,6 +807,9 @@ void handle_aurora(ByteReader& reader) noexcept {
+   } else if (subCmd == GX_AURORA_DEBUG_MARKER_INSERT) {
+     auto label = reader.read_string();
+     gfx::insert_debug_marker(std::move(label));
++  } else if (subCmd == GX_AURORA_COPY_BLUR) {
++    const f32 width = reader.read<f32>();
++    g_gxState.texCopyBlur = {width, reader.read<f32>()};
+   } else if (subCmd == GX_AURORA_CLEAR) {
+     const auto flags = reader.read<u8>();
+     const gfx::ClipRect rect{
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+index 257f127..4cd4816 100644
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -408,6 +408,7 @@ struct GXState {
+   GXTexFmt texCopyFmt;
+   u32 texCopyDstWidth = 0;
+   u32 texCopyDstHeight = 0;
++  Vec2<float> texCopyBlur{0.f, 0.f}; // of the next copy
+   bool texCopyDstWide = false;
+   const void* texCopyDest = nullptr;
+   absl::flat_hash_map<const void*, CopyTextureRef> copyTextures;
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 97f886f..50dec01 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -897,10 +897,13 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+         requiredFeatures.push_back(feature);
+       }
+ #ifdef TRACY_ENABLE
+-      if (feature == wgpu::FeatureName::TimestampQuery) {
++      const bool wantTimestamps = true;
++#else
++      const bool wantTimestamps = getenv("GPU_TIMES") != nullptr;
++#endif
++      if (wantTimestamps && feature == wgpu::FeatureName::TimestampQuery) {
+         requiredFeatures.push_back(feature);
+       }
+-#endif
+     }
+     std::string featureList;
+     for (auto featureName : requiredFeatures) {
+diff --git a/lib/webgpu/gpu_prof.cpp b/lib/webgpu/gpu_prof.cpp
+index d56193a..fda2eba 100644
+--- a/lib/webgpu/gpu_prof.cpp
++++ b/lib/webgpu/gpu_prof.cpp
+@@ -469,13 +469,148 @@ Zone::~Zone() {
+ 
+ #else
+ 
++// Without Tracy: GPU_TIMES=n prints the average time of every pass over n frames.
++#include <array>
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++
+ namespace aurora::webgpu::gpu_prof {
+-void initialize() {}
+-void shutdown() {}
+-void frame_begin(const wgpu::CommandEncoder&) {}
+-void frame_end() {}
+-void after_submit() {}
+-const wgpu::PassTimestampWrites* pass_writes(std::string_view) { return nullptr; }
++namespace {
++constexpr uint32_t MaxPasses = 120;
++constexpr uint64_t Bytes = MaxPasses * 16;
++struct Slot {
++  wgpu::Buffer readback;
++  std::vector<std::string> names;
++  std::atomic<int> state{0}; // 0 free, 1 recording, 2 waiting, 3 there, 4 failed
++};
++struct Sum {
++  std::string name;
++  double ms = 0;
++};
++int g_every = 0;
++wgpu::QuerySet g_queries;
++wgpu::Buffer g_resolved;
++std::array<Slot, 6> g_slots;
++Slot* g_now = nullptr;
++std::vector<Sum> g_sums;
++double g_whole = 0;
++int g_frames = 0;
++
++void add(Slot& slot) {
++  const auto* ts = static_cast<const uint64_t*>(slot.readback.GetConstMappedRange(0, Bytes));
++  if (ts == nullptr || slot.names.empty()) {
++    return;
++  }
++  if (g_sums.size() != slot.names.size()) { // another scene
++    g_sums.assign(slot.names.size(), {});
++    g_frames = 0;
++    g_whole = 0;
++  }
++  for (size_t i = 0; i < slot.names.size(); ++i) {
++    g_sums[i].name = slot.names[i];
++    g_sums[i].ms += static_cast<double>(ts[i * 2 + 1] - ts[i * 2]) / 1e6;
++  }
++  g_whole += static_cast<double>(ts[slot.names.size() * 2 - 1] - ts[0]) / 1e6;
++  if (++g_frames < g_every) {
++    return;
++  }
++  printf("[gpu] %.3f ms in %zu passes\n", g_whole / g_frames, g_sums.size());
++  for (const auto& sum : g_sums) {
++    printf("[gpu]   %.3f %s\n", sum.ms / g_frames, sum.name.c_str());
++  }
++  g_sums.clear();
++}
++} // namespace
++
++void initialize() {
++  const char* every = getenv("GPU_TIMES");
++  if (every == nullptr || atoi(every) <= 0 || !g_device.HasFeature(wgpu::FeatureName::TimestampQuery)) {
++    return;
++  }
++  g_every = atoi(every);
++  const wgpu::QuerySetDescriptor queries{.type = wgpu::QueryType::Timestamp, .count = MaxPasses * 2};
++  g_queries = g_device.CreateQuerySet(&queries);
++  const wgpu::BufferDescriptor resolved{.usage = wgpu::BufferUsage::QueryResolve | wgpu::BufferUsage::CopySrc,
++                                        .size = Bytes};
++  g_resolved = g_device.CreateBuffer(&resolved);
++  const wgpu::BufferDescriptor readback{.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
++                                        .size = Bytes};
++  for (auto& slot : g_slots) {
++    slot.readback = g_device.CreateBuffer(&readback);
++  }
++}
++void shutdown() {
++  g_every = 0;
++  g_now = nullptr;
++  g_queries = {};
++  g_resolved = {};
++  for (auto& slot : g_slots) {
++    slot.readback = {};
++  }
++}
++void frame_begin(const wgpu::CommandEncoder&) {
++  g_now = nullptr;
++  if (g_every == 0) {
++    return;
++  }
++  for (auto& slot : g_slots) {
++    const int state = slot.state;
++    if (state >= 3) {
++      if (state == 3) {
++        add(slot);
++        slot.readback.Unmap();
++      }
++      slot.state = 0;
++    }
++    if (slot.state == 0 && g_now == nullptr) {
++      g_now = &slot;
++      slot.state = 1;
++      slot.names.clear();
++    }
++  }
++}
++void frame_end() {
++  if (g_now == nullptr) {
++    return;
++  }
++  const auto count = static_cast<uint32_t>(g_now->names.size());
++  if (count == 0) {
++    g_now->state = 0;
++    g_now = nullptr;
++    return;
++  }
++  const auto encoder = g_device.CreateCommandEncoder();
++  encoder.ResolveQuerySet(g_queries, 0, count * 2, g_resolved, 0);
++  encoder.CopyBufferToBuffer(g_resolved, 0, g_now->readback, 0, Bytes);
++  const auto buffer = encoder.Finish();
++  g_queue.Submit(1, &buffer);
++}
++void after_submit() {
++  if (g_now == nullptr) {
++    return;
++  }
++  Slot& slot = *g_now;
++  g_now = nullptr;
++  slot.state = 2;
++  slot.readback.MapAsync(
++      wgpu::MapMode::Read, 0, Bytes, wgpu::CallbackMode::AllowSpontaneous,
++      [&slot](wgpu::MapAsyncStatus status, wgpu::StringView) { slot.state = status == wgpu::MapAsyncStatus::Success ? 3 : 4; });
++}
++const wgpu::PassTimestampWrites* pass_writes(std::string_view name) {
++  if (g_now == nullptr || g_now->names.size() >= MaxPasses) {
++    return nullptr;
++  }
++  const auto index = static_cast<uint32_t>(g_now->names.size());
++  g_now->names.emplace_back(name);
++  static std::array<wgpu::PassTimestampWrites, 4> writes;
++  static size_t next = 0;
++  auto& out = writes[next++ % writes.size()];
++  out = {.querySet = g_queries, .beginningOfPassWriteIndex = index * 2, .endOfPassWriteIndex = index * 2 + 1};
++  return &out;
++}
+ Zone::Zone(const wgpu::CommandEncoder&, std::string_view) {}
+ Zone::~Zone() = default;
+ } // namespace aurora::webgpu::gpu_prof
+diff --git a/lib/window.cpp b/lib/window.cpp
+index 8ff7027..0fc94b4 100644
+--- a/lib/window.cpp
++++ b/lib/window.cpp
+@@ -800,6 +800,14 @@ void set_frame_buffer_aspect_fit(bool fit) {
+   notify_frame_buffer_change();
+ }
+ 
++void set_locked_aspect(double aspect) {
++#ifdef AURORA_ENABLE_GX
++  if (gfx::efb::set_locked_aspect(aspect)) {
++    notify_frame_buffer_change();
++  }
++#endif
++}
++
+ void set_background_input(bool value) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, value ? "1" : "0"); }
+ 
+ } // namespace aurora::window
+diff --git a/lib/window.hpp b/lib/window.hpp
+index 518610e..743f220 100644
+--- a/lib/window.hpp
++++ b/lib/window.hpp
+@@ -68,5 +68,6 @@ void center_window();
+ void notify_frame_buffer_change();
+ void set_frame_buffer_scale(float scale);
+ void set_frame_buffer_aspect_fit(bool fit);
++void set_locked_aspect(double aspect);
+ void set_background_input(bool value);
+ }; // namespace aurora::window

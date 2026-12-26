@@ -1,0 +1,447 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 22:48:22 -0500
+Subject: [PATCH] Port: any wide screen shape, sharp text, backgrounds that
+ fill the screen
+
+---
+ include/gs/GSvideo.hpp        | 17 +++++++++++++++++
+ include/gs/scene/GScamera.hpp |  5 +++++
+ src/.unsorted/8005A588.cpp    |  2 +-
+ src/.unsorted/8005B4A4.cpp    |  4 ++--
+ src/.unsorted/800B9E10.cpp    |  8 ++++----
+ src/.unsorted/800C5968.cpp    | 16 ++++++++--------
+ src/.unsorted/800E4234.cpp    | 22 +++++++++++-----------
+ src/.unsorted/800E96C4.cpp    |  2 +-
+ src/.unsorted/800F8AC4.cpp    |  8 ++++----
+ src/.unsorted/80249D38.cpp    | 26 +++++++++++++++++++++++++-
+ src/.unsorted/80250F18.cpp    |  5 ++++-
+ src/gs/GSsceneData.cpp        |  2 +-
+ src/gs/render/80232D24.cpp    | 14 +++++++-------
+ src/gs/scene/GScamera.cpp     |  2 +-
+ 14 files changed, 91 insertions(+), 42 deletions(-)
+
+diff --git a/include/gs/GSvideo.hpp b/include/gs/GSvideo.hpp
+index a0f19d7f..619bbf96 100644
+--- a/include/gs/GSvideo.hpp
++++ b/include/gs/GSvideo.hpp
+@@ -8,6 +8,23 @@
+ #include <revolution/types.h>
+ #include <revolution/vi.h>
+ 
++// How much wider than 4:3 a wide screen is, how much larger it shows the menus, and what it cuts off above
++#ifdef PBR_PC
++f32 pbr_wide();
++f32 pbr_wideZoom();
++void pbr_fillWide(f32 *positions);
++bool pbr_smoothTextures();
++#define WIDE_SCALE pbr_wide()
++#define WIDE_ZOOM pbr_wideZoom()
++#define WIDE_TOP (240.0f * (pbr_wideZoom() - 1.0f))
++#define SMOOTH_TEXTURES pbr_smoothTextures()
++#else
++#define WIDE_SCALE 1.334375f
++#define WIDE_ZOOM 1.0625f
++#define WIDE_TOP 15.0f
++#define SMOOTH_TEXTURES GSrender::sInstance->get_7a()
++#endif
++
+ #define MAX_XFBS 3
+ 
+ enum VideoFormat {
+diff --git a/include/gs/scene/GScamera.hpp b/include/gs/scene/GScamera.hpp
+index ceb2e738..e5d2e4c2 100644
+--- a/include/gs/scene/GScamera.hpp
++++ b/include/gs/scene/GScamera.hpp
+@@ -66,6 +66,11 @@ public: // TODO Make private
+ 
+     // TODO Name; whether the matrices have to be computed again
+     bool isDirty() const {
++#ifdef PBR_PC
++        if (GSvideo::getInstance()->get_7a()) { // the shape of the window can change
++            const_cast<GScamera *>(this)->_104 |= CAMERA_FLAG_PROJECTION_DIRTY;
++        }
++#endif
+         return ((_104 & CAMERA_FLAG_WIDESCREEN_APPLIED) != 0) != GSvideo::getInstance()->get_7a() ||
+                checkFlag(1 << 0) || _1d0 != NULL ||
+                (_104 & (CAMERA_FLAG_PROJECTION_DIRTY | CAMERA_FLAG_VIEW_DIRTY)) != 0;
+diff --git a/src/.unsorted/8005A588.cpp b/src/.unsorted/8005A588.cpp
+index de74e36e..e6746943 100644
+--- a/src/.unsorted/8005A588.cpp
++++ b/src/.unsorted/8005A588.cpp
+@@ -180,7 +180,7 @@ void fn_8005A588() {
+         }
+         memcpy(lbl_80477968[i], file, fileSize);
+         GStexture *texture = fn_8023D6CC(lbl_80477968[i]);
+-        if (GSrender::sInstance->get_7a() && texture != NULL) {
++        if (SMOOTH_TEXTURES && texture != NULL) {
+             fn_8023E3C8(texture,
+                         texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                         texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+diff --git a/src/.unsorted/8005B4A4.cpp b/src/.unsorted/8005B4A4.cpp
+index 5338f505..4adc62f5 100644
+--- a/src/.unsorted/8005B4A4.cpp
++++ b/src/.unsorted/8005B4A4.cpp
+@@ -310,7 +310,7 @@ void Unk80478178::fn_8005BCA0() {
+                 memcpy(mCacheA.mEntries[i].mTexture, texture, ICON_A_SIZE);
+                 GScache::freeFileCacheEntry(ICON_A_ARCHIVE, mCacheA.mEntries[i].mFileId);
+                 texture = fn_8023D6CC(mCacheA.mEntries[i].mTexture);
+-                if (GSrender::sInstance->get_7a() && texture != NULL) {
++                if (SMOOTH_TEXTURES && texture != NULL) {
+                     fn_8023E3C8(texture,
+                                 texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                                 texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+@@ -547,7 +547,7 @@ void Unk80478178::fn_8005C5DC() {
+                 memcpy(mCacheB.mEntries[i].mTexture, texture, ICON_B_SIZE);
+                 GScache::freeFileCacheEntry(ICON_B_ARCHIVE, mCacheB.mEntries[i].mFileId);
+                 texture = fn_8023D6CC(mCacheB.mEntries[i].mTexture);
+-                if (GSrender::sInstance->get_7a() && texture != NULL) {
++                if (SMOOTH_TEXTURES && texture != NULL) {
+                     fn_8023E3C8(texture,
+                                 texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                                 texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+diff --git a/src/.unsorted/800B9E10.cpp b/src/.unsorted/800B9E10.cpp
+index 64eb6155..e5a35c8d 100644
+--- a/src/.unsorted/800B9E10.cpp
++++ b/src/.unsorted/800B9E10.cpp
+@@ -3748,14 +3748,14 @@ void fn_800C4B54(u16 x, u16 y, u16 width, u16 height, s32 index) {
+     if (GSrender::sInstance->get_7a()) {
+         f32 left = u16tof32(x);
+         f32 right = left + u16tof32(width);
+-        left = 320.f + 1.0625f * (left - 320.f) / 1.334375f;
+-        right = 320.f + 1.0625f * (right - 320.f) / 1.334375f;
++        left = 320.f + WIDE_ZOOM * (left - 320.f) / WIDE_SCALE;
++        right = 320.f + WIDE_ZOOM * (right - 320.f) / WIDE_SCALE;
+         x = f32tou16(0.5f + left);
+         width = f32tou16(0.5f + (right - left));
+         f32 top = u16tof32(y);
+         f32 bottom = top + u16tof32(height);
+-        top = 1.0625f * (top - 15.f);
+-        bottom = 1.0625f * (bottom - 15.f);
++        top = WIDE_ZOOM * (top - WIDE_TOP);
++        bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+         y = f32tou16(0.5f + top);
+         height = f32tou16(0.5f + (bottom - top));
+     }
+diff --git a/src/.unsorted/800C5968.cpp b/src/.unsorted/800C5968.cpp
+index 25c461d4..c57e792b 100644
+--- a/src/.unsorted/800C5968.cpp
++++ b/src/.unsorted/800C5968.cpp
+@@ -4637,21 +4637,21 @@ void fn_800D4300(s16 handle, Unk802540F8 *element) {
+                         if (GSrender::sInstance->get_7a()) {
+                             f32 left = fn_800D64BC(quad._00);
+                             f32 right = fn_800D64BC(quad._04);
+-                            left = 320.0f + 1.0625f * (left - 320.0f) / 1.334375f;
++                            left = 320.0f + WIDE_ZOOM * (left - 320.0f) / WIDE_SCALE;
+                             if (left < 0.0f) {
+                                 left = 0.0f;
+                             }
+-                            right = 320.0f + 1.0625f * (right - 320.0f) / 1.334375f;
++                            right = 320.0f + WIDE_ZOOM * (right - 320.0f) / WIDE_SCALE;
+                             if (right < 0.0f) {
+                                 right = 0.0f;
+                             }
+                             f32 top = fn_800D64D0(quad._10);
+                             f32 bottom = fn_800D64D0(quad._1C);
+-                            top = 1.0625f * (top - 15.0f);
++                            top = WIDE_ZOOM * (top - WIDE_TOP);
+                             if (top < 0.0f) {
+                                 top = 0.0f;
+                             }
+-                            bottom = 1.0625f * (bottom - 15.0f);
++                            bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+                             if (bottom < 0.0f) {
+                                 bottom = 0.0f;
+                             }
+@@ -4788,21 +4788,21 @@ void fn_800D4300(s16 handle, Unk802540F8 *element) {
+                         if (GSrender::sInstance->get_7a()) {
+                             f32 left = fn_800D64BC(quad._00);
+                             f32 right = fn_800D64BC(quad._04);
+-                            left = 320.0f + 1.0625f * (left - 320.0f) / 1.334375f;
++                            left = 320.0f + WIDE_ZOOM * (left - 320.0f) / WIDE_SCALE;
+                             if (left < 0.0f) {
+                                 left = 0.0f;
+                             }
+-                            right = 320.0f + 1.0625f * (right - 320.0f) / 1.334375f;
++                            right = 320.0f + WIDE_ZOOM * (right - 320.0f) / WIDE_SCALE;
+                             if (right < 0.0f) {
+                                 right = 0.0f;
+                             }
+                             f32 top = fn_800D64D0(quad._10);
+                             f32 bottom = fn_800D64D0(quad._1C);
+-                            top = 1.0625f * (top - 15.0f);
++                            top = WIDE_ZOOM * (top - WIDE_TOP);
+                             if (top < 0.0f) {
+                                 top = 0.0f;
+                             }
+-                            bottom = 1.0625f * (bottom - 15.0f);
++                            bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+                             if (bottom < 0.0f) {
+                                 bottom = 0.0f;
+                             }
+diff --git a/src/.unsorted/800E4234.cpp b/src/.unsorted/800E4234.cpp
+index e39e8f8c..ac3078c5 100644
+--- a/src/.unsorted/800E4234.cpp
++++ b/src/.unsorted/800E4234.cpp
+@@ -1038,7 +1038,7 @@ void fn_800E64E0() {
+     memcpy(lbl_8047D604._10, firstSource, size);
+     GScache::freeFileCacheEntry(0x3F4, 0xBE00C00);
+     texture = fn_8023D6CC(lbl_8047D604._10);
+-    if (GSrender::sInstance->get_7a() && texture) {
++    if (SMOOTH_TEXTURES && texture) {
+         fn_8023E3C8(texture,
+                     texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                     texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+@@ -1060,7 +1060,7 @@ void fn_800E64E0() {
+     memcpy(lbl_8047D604._14, secondSource, size);
+     GScache::freeFileCacheEntry(0x3F4, 0x27940C00);
+     texture = fn_8023D6CC(lbl_8047D604._14);
+-    if (GSrender::sInstance->get_7a() && texture) {
++    if (SMOOTH_TEXTURES && texture) {
+         fn_8023E3C8(texture,
+                     texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                     texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+@@ -1168,7 +1168,7 @@ void fn_800E69A4(u32 id, BOOL arg1, BOOL arg2, BOOL arg3) {
+     memcpy(lbl_8047D604._28[slot], source, size);
+     GScache::freeFileCacheEntry(0x3F4, files[record->_544_7_1]);
+     GStexture *texture = fn_8023D6CC(lbl_8047D604._28[slot]);
+-    if (GSrender::sInstance->get_7a() && texture) {
++    if (SMOOTH_TEXTURES && texture) {
+         fn_8023E3C8(texture,
+                     texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                     texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+@@ -1449,21 +1449,21 @@ void fn_800E7604(s16 handle, Unk802540F8 *element) {
+                 if (GSrender::sInstance->get_7a()) {
+                     f32 left = fn_800D64BC(quad._00[0]);
+                     f32 right = fn_800D64BC(quad._00[1]);
+-                    left = 320.0f + 1.0625f * (left - 320.0f) / 1.334375f;
++                    left = 320.0f + WIDE_ZOOM * (left - 320.0f) / WIDE_SCALE;
+                     if (left < 0.0f) {
+                         left = 0.0f;
+                     }
+-                    right = 320.0f + 1.0625f * (right - 320.0f) / 1.334375f;
++                    right = 320.0f + WIDE_ZOOM * (right - 320.0f) / WIDE_SCALE;
+                     if (right < 0.0f) {
+                         right = 0.0f;
+                     }
+                     f32 top = fn_800D64D0(quad._10[0]);
+                     f32 bottom = fn_800D64D0(quad._10[3]);
+-                    top = 1.0625f * (top - 15.0f);
++                    top = WIDE_ZOOM * (top - WIDE_TOP);
+                     if (top < 0.0f) {
+                         top = 0.0f;
+                     }
+-                    bottom = 1.0625f * (bottom - 15.0f);
++                    bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+                     if (bottom < 0.0f) {
+                         bottom = 0.0f;
+                     }
+@@ -1591,21 +1591,21 @@ void fn_800E7604(s16 handle, Unk802540F8 *element) {
+                     if (GSrender::sInstance->get_7a()) {
+                         f32 left = fn_800D64BC(quad._00[0]);
+                         f32 right = fn_800D64BC(quad._00[1]);
+-                        left = 320.0f + 1.0625f * (left - 320.0f) / 1.334375f;
++                        left = 320.0f + WIDE_ZOOM * (left - 320.0f) / WIDE_SCALE;
+                         if (left < 0.0f) {
+                             left = 0.0f;
+                         }
+-                        right = 320.0f + 1.0625f * (right - 320.0f) / 1.334375f;
++                        right = 320.0f + WIDE_ZOOM * (right - 320.0f) / WIDE_SCALE;
+                         if (right < 0.0f) {
+                             right = 0.0f;
+                         }
+                         f32 top = fn_800D64D0(quad._10[0]);
+                         f32 bottom = fn_800D64D0(quad._10[3]);
+-                        top = 1.0625f * (top - 15.0f);
++                        top = WIDE_ZOOM * (top - WIDE_TOP);
+                         if (top < 0.0f) {
+                             top = 0.0f;
+                         }
+-                        bottom = 1.0625f * (bottom - 15.0f);
++                        bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+                         if (bottom < 0.0f) {
+                             bottom = 0.0f;
+                         }
+diff --git a/src/.unsorted/800E96C4.cpp b/src/.unsorted/800E96C4.cpp
+index 794764cb..c50e6bbf 100644
+--- a/src/.unsorted/800E96C4.cpp
++++ b/src/.unsorted/800E96C4.cpp
+@@ -298,7 +298,7 @@ void fn_800E9838(int arg0) {
+     makeRelative(texture);
+     memcpy(screen->_0084, texture, size);
+     texture = fn_8023D6CC(screen->_0084);
+-    if (GSrender::sInstance->get_7a() && texture) {
++    if (SMOOTH_TEXTURES && texture) {
+         fn_8023E3C8(texture,
+                     texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                     texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+diff --git a/src/.unsorted/800F8AC4.cpp b/src/.unsorted/800F8AC4.cpp
+index b5c2d347..f620d58c 100644
+--- a/src/.unsorted/800F8AC4.cpp
++++ b/src/.unsorted/800F8AC4.cpp
+@@ -2664,14 +2664,14 @@ void fn_800FE8E8(s16 handle, Unk802540F8 *element) {
+                 if (GSrender::sInstance->get_7a()) {
+                     f32 left = u16tof32(x);
+                     f32 right = left + u16tof32(w);
+-                    left = 320.0f + 1.0625f * (left - 320.0f) / 1.334375f;
+-                    right = 320.0f + 1.0625f * (right - 320.0f) / 1.334375f;
++                    left = 320.0f + WIDE_ZOOM * (left - 320.0f) / WIDE_SCALE;
++                    right = 320.0f + WIDE_ZOOM * (right - 320.0f) / WIDE_SCALE;
+                     x = f32tou16(0.5f + left);
+                     w = f32tou16(0.5f + (right - left));
+                     f32 top = u16tof32(y);
+                     f32 bottom = top + u16tof32(h);
+-                    top = 1.0625f * (top - 15.0f);
+-                    bottom = 1.0625f * (bottom - 15.0f);
++                    top = WIDE_ZOOM * (top - WIDE_TOP);
++                    bottom = WIDE_ZOOM * (bottom - WIDE_TOP);
+                     y = f32tou16(0.5f + top);
+                     h = f32tou16(0.5f + (bottom - top));
+                 }
+diff --git a/src/.unsorted/80249D38.cpp b/src/.unsorted/80249D38.cpp
+index 673e45a3..b615d426 100644
+--- a/src/.unsorted/80249D38.cpp
++++ b/src/.unsorted/80249D38.cpp
+@@ -14,6 +14,11 @@
+ /* 0x803FD8C8 */ static const s16 lbl_803FD8C8[10] = {24, 20, 15, 24, 20, 15, 20, 15, 20, 15};
+ /* 0x803FD8DC */ static const s16 lbl_803FD8DC[10] = {37, 31, 17, 37, 31, 17, 31, 17, 31, 17};
+ /* 0x803FD8F0 */ static const u16 lbl_803FD8F0[10] = {22, 18, 13, 22, 18, 13, 18, 13, 18, 13};
++#ifdef PBR_PC
++// src/game/sharp_text.cpp of the port: the glyph in the resolution of the screen, NULL if the screen has that of the Wii
++GStexture *pbr_sharpGlyph(const u8 *pixels, u32 width, s32 first, s32 last, s32 base, s32 fontBase, u16 glyph, const u16 *glyphs);
++#endif
++
+ /* 0x803FD904 */ static const u8 lbl_803FD904[10] = {22, 18, 13, 22, 18, 13, 18, 13, 18, 13};
+ /* 0x803FD910 */ static const u16 lbl_803FD910[10] = {4, 4, 2, 4, 4, 2, 4, 2, 4, 2};
+ 
+@@ -1200,6 +1205,10 @@ void Unk80249D38::fn_8024D270(Unk8015AAF0 *track, u16 glyph) {
+     entry = &_D94[font]._4[glyph];
+     pixels = entry->_0;
+     found = 0;
++#ifdef PBR_PC
++    GStexture *sharp = pbr_sharpGlyph(pixels, entry->_4, entry->_5, entry->_6, entry->_7, _D80[font], glyph, _D2C);
++    if (sharp == NULL) {
++#endif
+     for (cell = 0; cell < 256; cell++) {
+         if (_0C[cell][_08] == pixels) {
+             found = 1;
+@@ -1255,6 +1264,15 @@ void Unk80249D38::fn_8024D270(Unk8015AAF0 *track, u16 glyph) {
+         }
+         _00[_08]->flush();
+     }
++#ifdef PBR_PC
++    }
++#endif
++#ifdef PBR_PC
++    if (sharp != NULL) {
++        GSrender::sInstance->setTexture(0, sharp);
++        u = v = 0;
++    }
++#endif
+     top = track->_30;
+     height = _D80[font] + lbl_803FD910[font];
+     bottom = top + height;
+@@ -1273,6 +1291,12 @@ void Unk80249D38::fn_8024D270(Unk8015AAF0 *track, u16 glyph) {
+     u1 = (u + entry->_4 + 1) / 2 * 2 / 2;
+     v0 = v / 2;
+     v1 = (v + height + 1) / 2 * 2 / 2;
++#ifdef PBR_PC
++    if (sharp != NULL) { // 32 units wide and high, whatever its real size
++        u1 = entry->_4 * 8;
++        v1 = height * 8;
++    }
++#endif
+     GScolor<u8> color;
+     color.r = track->_14 >> 24;
+     color.g = track->_14 >> 16;
+@@ -1861,7 +1885,7 @@ void Unk80249D38::fn_8024F8C8(GStexture *texture, f32 u, f32 v, f32 uScale, f32
+     _D60 = v;
+     _D64 = uScale;
+     _D68 = vScale;
+-    if (GSrender::sInstance->get_7a() && texture != NULL) {
++    if (SMOOTH_TEXTURES && texture != NULL) {
+         fn_8023E3C8(texture,
+                     texture->mMinFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMinFilter,
+                     texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter,
+diff --git a/src/.unsorted/80250F18.cpp b/src/.unsorted/80250F18.cpp
+index d872913d..34090939 100644
+--- a/src/.unsorted/80250F18.cpp
++++ b/src/.unsorted/80250F18.cpp
+@@ -199,7 +199,7 @@ s16 Unk80250F18::fn_80251268(Unk80250F18_04 *layout,
+                     texture->mTlutData = relocate(texture->mTlutData, texture);
+                 }
+                 texture = fn_8023D6CC(texture);
+-                if (GSrender::sInstance->get_7a() && texture != NULL) {
++                if (SMOOTH_TEXTURES && texture != NULL) {
+                     GXTexFilter magFilter =
+                         texture->mMagFilter < GX_NEAR_MIP_NEAR ? GX_NEAR_MIP_NEAR : texture->mMagFilter;
+                     GXTexFilter minFilter =
+@@ -776,6 +776,9 @@ void Unk80250F18::fn_80253124(bool arg0, bool arg1) {
+                         if (textureIndex != -1 || _18[j]._84 != NULL) {
+                             Unk802540F8_38 positions = _18[j]._38Corners;
+                             Unk802540F8_38 texCoords = _18[j]._58;
++#ifdef PBR_PC
++                            pbr_fillWide(&positions._00);
++#endif
+                             const Unk8025402C &source = _18[j]._0c;
+                             GScolor<u8> color;
+                             color.r = source._2;
+diff --git a/src/gs/GSsceneData.cpp b/src/gs/GSsceneData.cpp
+index cc16dea5..c60ed08c 100644
+--- a/src/gs/GSsceneData.cpp
++++ b/src/gs/GSsceneData.cpp
+@@ -48,7 +48,7 @@ static inline void initTextureList(T *data, u32 baseAddr) {
+         fixPointer(texList, baseAddr);
+         *texList = fn_8023D6CC(*texList);
+ 
+-        if (GSrender::sInstance->get_7a()) {
++        if (SMOOTH_TEXTURES) {
+             GXTexFilter magFilter = (*texList)->mMagFilter;
+             if (magFilter < GX_NEAR_MIP_NEAR) {
+                 magFilter = GX_NEAR_MIP_NEAR;
+diff --git a/src/gs/render/80232D24.cpp b/src/gs/render/80232D24.cpp
+index f6aba59e..e827806f 100644
+--- a/src/gs/render/80232D24.cpp
++++ b/src/gs/render/80232D24.cpp
+@@ -541,12 +541,12 @@ void GSrender::fn_80234BF8(f32 left, f32 top, f32 right, f32 bottom, f32 near, f
+     GSrenderState *state = mState;
+     GSmtx44 mtx;
+     if (get_7a()) {
+-        f32 offset = 0.5f * ((1.f - 1.334375f / 1.0625f) * (right + left));
++        f32 offset = 0.5f * ((1.f - WIDE_SCALE / WIDE_ZOOM) * (right + left));
+         GSmtx44Ortho(&mtx,
+-                     15.f + top / 1.0625f,
+-                     15.f + bottom / 1.0625f,
+-                     1.334375f * (left / 1.0625f) + offset,
+-                     1.334375f * (right / 1.0625f) + offset,
++                     WIDE_TOP + top / WIDE_ZOOM,
++                     WIDE_TOP + bottom / WIDE_ZOOM,
++                     WIDE_SCALE * (left / WIDE_ZOOM) + offset,
++                     WIDE_SCALE * (right / WIDE_ZOOM) + offset,
+                      -near,
+                      -far);
+     } else {
+@@ -559,8 +559,8 @@ void GSrender::fn_80234DF8(f32 left, f32 top, f32 right, f32 bottom, f32 near, f
+     GSrenderState *state = mState;
+     GSmtx44 mtx;
+     if (get_7a()) {
+-        f32 offset = 0.5f * ((1.f - 1.f / 1.334375f) * (bottom + top));
+-        GSmtx44Ortho(&mtx, top / 1.334375f + offset, bottom / 1.334375f + offset, left, right, -near, -far);
++        f32 offset = 0.5f * ((1.f - 1.f / WIDE_SCALE) * (bottom + top));
++        GSmtx44Ortho(&mtx, top / WIDE_SCALE + offset, bottom / WIDE_SCALE + offset, left, right, -near, -far);
+     } else {
+         GSmtx44Ortho(&mtx, top, bottom, left, right, -near, -far);
+     }
+diff --git a/src/gs/scene/GScamera.cpp b/src/gs/scene/GScamera.cpp
+index d3117ad6..b5632b98 100644
+--- a/src/gs/scene/GScamera.cpp
++++ b/src/gs/scene/GScamera.cpp
+@@ -92,7 +92,7 @@ void GScamera::fn_801DE1F8() {
+         if (!(_104 & CAMERA_FLAG_WIDESCREEN_APPLIED)) {
+             _104 |= CAMERA_FLAG_WIDESCREEN_APPLIED | CAMERA_FLAG_PROJECTION_DIRTY;
+         }
+-        widescreen = 1.334375f;
++        widescreen = WIDE_SCALE;
+     } else {
+         if (_104 & CAMERA_FLAG_WIDESCREEN_APPLIED) {
+             _104 = (_104 | CAMERA_FLAG_PROJECTION_DIRTY) & ~CAMERA_FLAG_WIDESCREEN_APPLIED;

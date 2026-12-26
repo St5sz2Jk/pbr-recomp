@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 00:46:07 -0500
+Subject: [PATCH] Let tests of the port choose the teams of a battle
+
+---
+ src/.unsorted/8016E2B8.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/.unsorted/8016E2B8.cpp b/src/.unsorted/8016E2B8.cpp
+index 56543266..01550734 100644
+--- a/src/.unsorted/8016E2B8.cpp
++++ b/src/.unsorted/8016E2B8.cpp
+@@ -26,6 +26,10 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC
++void pbr_testTeam(int side, BoxPokemon *mon);
++#endif
++
+ /* 0x8063F1D8 */ Unk8016EFCC *lbl_8063F1D8;
+ 
+ // TODO Name
+@@ -258,6 +262,9 @@ u8 fn_8016E72C(Unk806405F4 *params) {
+             if (order[j] != 0xFF) {
+                 Unk80058EA0_1FC *mon = &trainer->_1fc[order[j]];
+                 if (mon->_8a_7 && (limit == 0 || j < limit)) {
++#ifdef PBR_PC
++                    pbr_testTeam(i, mon->boxMon());
++#endif
+                     Pokemon_FromBoxPokemon(mon->boxMon(), params->mon);
+                     if (Pokemon_GetValue(params->mon, MON_DATA_SPECIES, NULL)) {
+                         Party_AddPokemon(params->dto->parties[i], params->mon);

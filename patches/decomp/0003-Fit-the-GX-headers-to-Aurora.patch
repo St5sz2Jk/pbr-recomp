@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:31:25 -0500
+Subject: [PATCH] Fit the GX headers to Aurora
+
+---
+ .../include/revolution/gx/GXGeometry.h        |  3 +-
+ libs/RVL_SDK/include/revolution/gx/GXStruct.h |  4 +-
+ libs/RVL_SDK/include/revolution/gx/GXVert.h   | 43 +++----------------
+ 3 files changed, 10 insertions(+), 40 deletions(-)
+
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXGeometry.h b/libs/RVL_SDK/include/revolution/gx/GXGeometry.h
+index c43ab5a3..db672603 100644
+--- a/libs/RVL_SDK/include/revolution/gx/GXGeometry.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXGeometry.h
+@@ -14,7 +14,8 @@ void GXSetVtxDescv(const GXVtxDescList *list);
+ void GXClearVtxDesc(void);
+ void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac);
+ void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list);
+-void GXSetArray(GXAttr attr, void* base_ptr, u8 stride);
++#define GXSetArray(attr, base, stride) pbr_GXSetArray(attr, base, stride)
++void pbr_GXSetArray(GXAttr attr, void* base_ptr, u8 stride);
+ void GXInvalidateVtxCache(void);
+ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx);
+ void GXSetNumTexGens(u8 nTexGens);
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXStruct.h b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+index 76eb7bf2..2bf95dfb 100644
+--- a/libs/RVL_SDK/include/revolution/gx/GXStruct.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+@@ -18,7 +18,7 @@ typedef struct _GXColorS10 {
+ } GXColorS10;
+ 
+ typedef struct _GXTexObj {
+-    u32 dummy[8];  // 0x00
++    u32 dummy[16];  // 0x00
+ } GXTexObj;
+ 
+ typedef struct _GXLightObj {
+@@ -30,7 +30,7 @@ typedef struct _GXTexRegion {
+ } GXTexRegion;
+ 
+ typedef struct _GXTlutObj {
+-    u32 dummy[3];  // 0x00
++    u32 dummy[10];  // 0x00
+ } GXTlutObj;
+ 
+ typedef struct _GXTlutRegion {
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXVert.h b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+index 0085e868..cc88808c 100644
+--- a/libs/RVL_SDK/include/revolution/gx/GXVert.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+@@ -10,43 +10,12 @@ extern "C" {
+ #endif
+ 
+ #define GXFIFO_ADDR 0xCC008000
+-volatile PPCWGPipe GXWGFifo ADDRESS(GXFIFO_ADDR);
+-
+-#define GX_INLINE_VERT_FUNC_1PARAM(name, T)                                                                                                          \
+-    static inline void name##1##T(T x) {                                                                                                             \
+-        GXWGFifo.T = x;                                                                                                                              \
+-    }
+-
+-#define GX_INLINE_VERT_FUNC_2PARAM(name, T)                                                                                                          \
+-    static inline void name##2##T(T x, T y) {                                                                                                        \
+-        GXWGFifo.T = x;                                                                                                                              \
+-        GXWGFifo.T = y;                                                                                                                              \
+-    }
+-
+-#define GX_INLINE_VERT_FUNC_3PARAM(name, T)                                                                                                          \
+-    static inline void name##3##T(T x, T y, T z) {                                                                                                   \
+-        GXWGFifo.T = x;                                                                                                                              \
+-        GXWGFifo.T = y;                                                                                                                              \
+-        GXWGFifo.T = z;                                                                                                                              \
+-    }
+-
+-#define GX_INLINE_VERT_FUNC_4PARAM(name, T)                                                                                                          \
+-    static inline void name##4##T(T x, T y, T z, T w) {                                                                                              \
+-        GXWGFifo.T = x;                                                                                                                              \
+-        GXWGFifo.T = y;                                                                                                                              \
+-        GXWGFifo.T = z;                                                                                                                              \
+-        GXWGFifo.T = w;                                                                                                                              \
+-    }
+-
+-#define GX_INLINE_VERT_FUNC_INDEX8(name)                                                                                                             \
+-    static inline void name##1x8(u8 x) {                                                                                                             \
+-        GXWGFifo.u8 = x;                                                                                                                             \
+-    }
+-
+-#define GX_INLINE_VERT_FUNC_INDEX16(name)                                                                                                            \
+-    static inline void name##1x16(u16 x) {                                                                                                           \
+-        GXWGFifo.u16 = x;                                                                                                                            \
+-    }
++#define GX_INLINE_VERT_FUNC_1PARAM(name, T) void name##1##T(T x);
++#define GX_INLINE_VERT_FUNC_2PARAM(name, T) void name##2##T(T x, T y);
++#define GX_INLINE_VERT_FUNC_3PARAM(name, T) void name##3##T(T x, T y, T z);
++#define GX_INLINE_VERT_FUNC_4PARAM(name, T) void name##4##T(T x, T y, T z, T w);
++#define GX_INLINE_VERT_FUNC_INDEX8(name) void name##1x8(u8 x);
++#define GX_INLINE_VERT_FUNC_INDEX16(name) void name##1x16(u16 x);
+ 
+ // GXCmd
+ GX_INLINE_VERT_FUNC_1PARAM(GXCmd, u8)

@@ -1,0 +1,899 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 19:27:25 -0500
+Subject: [PATCH] PC: real members instead of the Wii's offsets, battle files
+ compile, pictures read back, values of Pokemon
+
+---
+ include/.unsorted/801682D0.hpp             | 10 ++++
+ include/.unsorted/802ED204.hpp             |  4 ++
+ src/.unsorted/8000ADC0.cpp                 |  4 +-
+ src/.unsorted/80031544.cpp                 | 13 ++---
+ src/.unsorted/80036F88.cpp                 | 63 ++++++++++------------
+ src/.unsorted/8003E854.cpp                 | 39 ++++++--------
+ src/.unsorted/80049084.cpp                 | 15 ++----
+ src/.unsorted/800B9E10.cpp                 | 32 ++++++-----
+ src/.unsorted/800E96C4.cpp                 |  4 ++
+ src/.unsorted/800F8AC4.cpp                 | 15 ++----
+ src/.unsorted/80104354.cpp                 | 13 ++---
+ src/.unsorted/80155B50.cpp                 | 31 +++++------
+ src/.unsorted/802F401C.cpp                 | 11 +++-
+ src/ds/battle/battle_controller_player.cpp | 18 ++++---
+ src/ds/battle/battle_lib.cpp               |  3 +-
+ src/ds/battle/battle_script.cpp            |  3 +-
+ src/ds/pokemon.cpp                         | 29 ++++++----
+ src/gs/render/GStexture.cpp                |  4 ++
+ 18 files changed, 162 insertions(+), 149 deletions(-)
+
+diff --git a/include/.unsorted/801682D0.hpp b/include/.unsorted/801682D0.hpp
+index 30d1ce20..53554e83 100644
+--- a/include/.unsorted/801682D0.hpp
++++ b/include/.unsorted/801682D0.hpp
+@@ -56,6 +56,15 @@ struct Unk80177580 {
+ };
+ 
+ // The data goes to and comes from a DS (fn_80167D60 sends the party with Party_ToDS), which is little-endian.
++#ifdef PBR_PC
++static inline u16 swapBytes(u16 value) {
++    return value;
++}
++
++static inline u32 swapBytes(u32 value) {
++    return value;
++}
++#else
+ static inline u16 swapBytes(u16 value) {
+     return ((value & 0xFF) << 8) + ((value >> 8) & 0xFF);
+ }
+@@ -63,6 +72,7 @@ static inline u16 swapBytes(u16 value) {
+ static inline u32 swapBytes(u32 value) {
+     return ((value & 0xFF) << 24) | ((value & 0xFF00) << 8) | ((value & 0xFF0000) >> 8) | ((value >> 24) & 0xFF);
+ }
++#endif
+ 
+ void fn_801682D0(u16 *src, s32 count, u16 *dst);
+ void fn_80168418(u16 *src, s32 count, u16 *dst);
+diff --git a/include/.unsorted/802ED204.hpp b/include/.unsorted/802ED204.hpp
+index 7a818ea1..8559777e 100644
+--- a/include/.unsorted/802ED204.hpp
++++ b/include/.unsorted/802ED204.hpp
+@@ -727,7 +727,11 @@ enum {
+ 
+ // Values of 16 and 32 bits are stored with the least significant byte first.
+ #define LOAD_LE16(bytes) ((bytes)[0] | (bytes)[1] << 8)
++#ifdef PBR_PC
++#define BSWAP32(value) (value) // the DS has the byte order of the PC
++#else
+ #define BSWAP32(value) (((value) >> 24) | ((value) >> 8 & 0xFF00) | ((value) << 8 & 0xFF0000) | ((value) << 24))
++#endif
+ #define LOAD_LE32(bytes) ((bytes)[0] | (bytes)[1] << 8 | (bytes)[2] << 16 | (bytes)[3] << 24)
+ #define STORE_LE16(bytes, value) ((bytes)[0] = (value), (bytes)[1] = (value) >> 8)
+ #define STORE_LE32(bytes, value)                                                                                       \
+diff --git a/src/.unsorted/8000ADC0.cpp b/src/.unsorted/8000ADC0.cpp
+index f07a8079..074a5498 100644
+--- a/src/.unsorted/8000ADC0.cpp
++++ b/src/.unsorted/8000ADC0.cpp
+@@ -1089,8 +1089,8 @@ void StartJikkyo(Unk8063E970 *bp) {
+         bp->_9bc8 = 0;
+         fn_80019310(&bp->_9d3c[0]);
+         fn_80019310(&bp->_9d3c[1]);
+-        memset(bp->_9bb8, 0, 0x10);
+-        memset(bp->_9d2c, 0, 0x10);
++        memset(bp->_9bb8, 0, sizeof(bp->_9bb8));
++        memset(bp->_9d2c, 0, sizeof(bp->_9d2c));
+         bp->_9dac = 0;
+         bp->_9dad = 0;
+     }
+diff --git a/src/.unsorted/80031544.cpp b/src/.unsorted/80031544.cpp
+index bc372bff..4ee702dd 100644
+--- a/src/.unsorted/80031544.cpp
++++ b/src/.unsorted/80031544.cpp
+@@ -14,19 +14,14 @@
+ 
+ // TODO GSnull has no accessor for these members yet. These helpers write them at their offset, like those of
+ // 80036F88.cpp; they go away once GSnull has the accessors.
+-template <typename T>
+-static inline T &nodeMember(GSnull *node, u32 offset) {
+-    return *(T *)((u8 *)node + offset);
+-}
+-
+ static inline void setLocalTranslation(GSnull *node, const GSvec &translation) {
+-    nodeMember<GSvec>(node, 0x20) = translation;
++    node->mLocalTranslation = translation;
+     node->markNeedsUpdate(true);
+ }
+ 
+ static inline void setLocalRotation(GSnull *node, const GSquat &rotation) {
+-    nodeMember<GSquat>(node, 0x2C) = rotation;
+-    nodeMember<u16>(node, 0x10) &= ~FLAG_UPDATE_LOCAL_ROTATION_QUAT;
++    node->mLocalRotationQuat = rotation;
++    node->mFlags &= ~FLAG_UPDATE_LOCAL_ROTATION_QUAT;
+     node->markNeedsUpdate(true);
+ }
+ 
+@@ -38,7 +33,7 @@ static inline void makeNonzero(f32 &value) {
+ }
+ 
+ static inline void setLocalScale(GSnull *node, const GSvec &scale) {
+-    GSvec &localScale = nodeMember<GSvec>(node, 0x48);
++    GSvec &localScale = node->mLocalScale;
+     localScale = scale;
+     makeNonzero(localScale.x);
+     makeNonzero(localScale.y);
+diff --git a/src/.unsorted/80036F88.cpp b/src/.unsorted/80036F88.cpp
+index 44d1f87d..0afdb184 100644
+--- a/src/.unsorted/80036F88.cpp
++++ b/src/.unsorted/80036F88.cpp
+@@ -42,25 +42,20 @@ extern GSvec lbl_8049362C;
+ 
+ // TODO GSobject, GSnull and GSanimationPlayer have no accessor for these members yet. Only the helpers below read them
+ // at their offset; they go away once the classes have the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline BOOL hasFlag(const Unk80036F88 *object, u32 flag) {
+     return (object->_00 & flag) != 0;
+ }
+ 
+ static inline u16 &getObjectFlags(GSobject *object) {
+-    return engineMember<u16>(object, 0xDC);
++    return object->mFlags;
+ }
+ 
+ static inline u16 getNodeCount(const GSobject *object) {
+-    return engineMember<const u16>(object, 0xDE);
++    return object->mNodeCount;
+ }
+ 
+ static inline GSnull **getNodes(GSobject *object) {
+-    return engineMember<GSnull **>(object, 0x8);
++    return object->mNodes;
+ }
+ 
+ static inline GSnull *getNode(const Unk80036F88 *object, u16 index) {
+@@ -68,30 +63,30 @@ static inline GSnull *getNode(const Unk80036F88 *object, u16 index) {
+ }
+ 
+ static inline u16 getCameraCount(const GSobject *object) {
+-    return engineMember<const u16>(object, 0xE0);
++    return object->mCameraCount;
+ }
+ 
+ // The same as GSobject::getCamera without its local variable, which changes the registers.
+ static inline GScamera *getCamera(const GSobject *object, u16 index) {
+-    if (!engineMember<u16 *const>(object, 0x10)) {
++    if (!object->mCameraLookup) {
+         return NULL;
+     }
+     if (index >= getCameraCount(object)) {
+         return NULL;
+     }
+-    return static_cast<GScamera *>(object->getNode(engineMember<u16 *const>(object, 0x10)[index]));
++    return static_cast<GScamera *>(object->getNode(object->mCameraLookup[index]));
+ }
+ 
+ static inline void setObjectCamera(GSobject *object, GScamera *camera) {
+-    engineMember<GScamera *>(object, 0x3C) = camera;
++    object->_3c = camera;
+ }
+ 
+ static inline GSboundingBox *getBoundingBox(GSobject *object) {
+-    return &engineMember<GSboundingBox>(object, 0x120);
++    return &object->mBoundingBox;
+ }
+ 
+ static inline GSobjectData *getObjectData(GSobject *object) {
+-    return engineMember<GSobjectData *>(object, 0x4);
++    return object->mData;
+ }
+ 
+ static inline GSanimationData *getAnimation(GSobject *object, u16 index) {
+@@ -111,11 +106,11 @@ static inline f32 getAnimationTime(const GSanimationData *animation, s32 index)
+ }
+ 
+ static inline GSmaterial *getMeshMaterial(GSobject *object, u16 index) {
+-    GSmesh **meshes = engineMember<GSmesh **>(object, 0x1C);
++    GSmesh **meshes = object->mMeshLookup;
+     if (!meshes) {
+         return NULL;
+     }
+-    if (index >= engineMember<u16>(object, 0xE6)) {
++    if (index >= object->mMeshCount) {
+         return NULL;
+     }
+     return meshes[index]->getMaterial();
+@@ -124,9 +119,9 @@ static inline GSmaterial *getMeshMaterial(GSobject *object, u16 index) {
+ // Makes the animation that is blended in the current one.
+ static inline void startBlendAnimation(GSobject *object) {
+     object->startAnimation(object->getBlendAnimId(),
+-                           engineMember<u32>(object, 0x108),
+-                           engineMember<f32>(object, 0x10C),
+-                           engineMember<f32>(object, 0x114),
++                           object->mBlendAnimType,
++                           object->mBlendAnimTime,
++                           object->mBlendAnimSpeed,
+                            false,
+                            false,
+                            true);
+@@ -134,7 +129,7 @@ static inline void startBlendAnimation(GSobject *object) {
+ 
+ static inline void setBlendFactor(GSobject *object, f32 blendFactor) {
+     if (object->fn_801F5EBC() && !(getObjectFlags(object) & 0x20)) {
+-        engineMember<f32>(object, 0x118) = blendFactor;
++        object->mAnimBlendFactor = blendFactor;
+     }
+ }
+ 
+@@ -144,16 +139,16 @@ static inline u16 getSceneObjectCount(GSscene *scene) {
+ }
+ 
+ static inline u16 &getNodeFlags(GSnull *node) {
+-    return engineMember<u16>(node, 0x10);
++    return node->mFlags;
+ }
+ 
+ static inline GSnull *getNodeParent(GSnull *node) {
+-    return engineMember<GSnull *>(node, 0xC0);
++    return node->mParent;
+ }
+ 
+ // The same as GSnull::getIndex, which is not written as in the original: with this one the caller masks the index.
+ static inline u16 getNodeIndex(const GSnull *node) {
+-    const GSnodeData *data = engineMember<const GSnodeData *const>(node, 0x1C);
++    const GSnodeData *data = node->mNodeData;
+     if (data) {
+         return data->mIndex;
+     }
+@@ -161,25 +156,25 @@ static inline u16 getNodeIndex(const GSnull *node) {
+ }
+ 
+ static inline f32 getNodeData_1c(GSnull *node) {
+-    GSnodeData *data = engineMember<GSnodeData *>(node, 0x1C);
++    GSnodeData *data = node->mNodeData;
+     return data ? data->_1c : 0.f;
+ }
+ 
+ static inline void setLocalTranslation(GSnull *node, const GSvec &translation) {
+-    engineMember<GSvec>(node, 0x20) = translation;
++    node->mLocalTranslation = translation;
+     node->markNeedsUpdate(true);
+ }
+ 
+ static inline GSquat &getLocalRotation(GSnull *node) {
+     if (getNodeFlags(node) & FLAG_UPDATE_LOCAL_ROTATION_QUAT) {
+-        GSmath::eulerToQuat(&engineMember<GSquat>(node, 0x2C), &engineMember<GSvec>(node, 0x3C));
++        GSmath::eulerToQuat(&node->mLocalRotationQuat, &node->mLocalRotationEuler);
+         getNodeFlags(node) &= ~FLAG_UPDATE_LOCAL_ROTATION_QUAT;
+     }
+-    return engineMember<GSquat>(node, 0x2C);
++    return node->mLocalRotationQuat;
+ }
+ 
+ static inline void setLocalRotation(GSnull *node, const GSquat &rotation) {
+-    engineMember<GSquat>(node, 0x2C) = rotation;
++    node->mLocalRotationQuat = rotation;
+     getNodeFlags(node) &= ~FLAG_UPDATE_LOCAL_ROTATION_QUAT;
+     node->markNeedsUpdate(true);
+ }
+@@ -192,7 +187,7 @@ static inline void makeNonzero(f32 &value) {
+ }
+ 
+ static inline void setLocalScale(GSnull *node, const GSvec &scale) {
+-    GSvec &localScale = engineMember<GSvec>(node, 0x48);
++    GSvec &localScale = node->mLocalScale;
+     localScale = scale;
+     makeNonzero(localScale.x);
+     makeNonzero(localScale.y);
+@@ -201,15 +196,15 @@ static inline void setLocalScale(GSnull *node, const GSvec &scale) {
+ }
+ 
+ static inline bool hasAnimation(const GSnull *node) {
+-    return engineMember<GSanimationPlayer *const>(node, 0x4) != NULL;
++    return node->mPlayer != NULL;
+ }
+ 
+ static inline u16 getPlayerFlags(const GSanimationPlayer *player) {
+-    return engineMember<const u16>(player, 0x6);
++    return player->mFlags;
+ }
+ 
+ static inline bool isPlaying(const GSanimationPlayer *player) {
+-    return engineMember<GSkeyframeData *const>(player, 0x0) && (getPlayerFlags(player) & ANIM_FLAG_PLAYING);
++    return player->mAnimData && (getPlayerFlags(player) & ANIM_FLAG_PLAYING);
+ }
+ 
+ static inline bool isFinished(const GSanimationPlayer *player) {
+@@ -222,7 +217,7 @@ static inline bool isLooped(const GSanimationPlayer *player) {
+ 
+ // The same as GSanimationObject::isAnimFinished, which gives other registers next to isAnimLooped.
+ static inline bool isAnimFinished(const GSnull *node) {
+-    const GSanimationPlayer *player = engineMember<GSanimationPlayer *const>(node, 0x4);
++    const GSanimationPlayer *player = node->mPlayer;
+     if (player) {
+         return isFinished(player);
+     }
+@@ -230,7 +225,7 @@ static inline bool isAnimFinished(const GSnull *node) {
+ }
+ 
+ static inline bool isAnimLooped(const GSnull *node) {
+-    const GSanimationPlayer *player = engineMember<GSanimationPlayer *const>(node, 0x4);
++    const GSanimationPlayer *player = node->mPlayer;
+     if (player) {
+         return isLooped(player);
+     }
+diff --git a/src/.unsorted/8003E854.cpp b/src/.unsorted/8003E854.cpp
+index 1ef947e0..8a953346 100644
+--- a/src/.unsorted/8003E854.cpp
++++ b/src/.unsorted/8003E854.cpp
+@@ -22,45 +22,40 @@ static const u32 MATERIAL_OF_PREVIOUS_OBJECT = 0x64;
+ 
+ // TODO The engine classes below have no accessor for these members yet. These helpers read and write them at their
+ // offset, like those of 80036F88.cpp; they go away once GSobject, GSnull and GSmaterial have the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline u16 &getObjectFlags(GSobject *object) {
+-    return engineMember<u16>(object, 0xDC);
++    return object->mFlags;
+ }
+ 
+ static inline void setObjectCamera(GSobject *object, GScamera *camera) {
+-    engineMember<GScamera *>(object, 0x3C) = camera;
++    object->_3c = camera;
+ }
+ 
+ static inline GSmaterial *getMeshMaterial(GSobject *object, u16 index) {
+-    if (!engineMember<GSmesh **>(object, 0x1C)) {
++    if (!object->mMeshLookup) {
+         return NULL;
+     }
+-    if (index >= engineMember<u16>(object, 0xE6)) {
++    if (index >= object->mMeshCount) {
+         return NULL;
+     }
+-    return engineMember<GSmesh **>(object, 0x1C)[index]->getMaterial();
++    return object->mMeshLookup[index]->getMaterial();
+ }
+ 
+ static inline u16 &getNodeFlags(GSnull *node) {
+-    return engineMember<u16>(node, 0x10);
++    return node->mFlags;
+ }
+ 
+ static inline GSnull *getNodeParent(GSnull *node) {
+-    return engineMember<GSnull *>(node, 0xC0);
++    return node->mParent;
+ }
+ 
+ // GSmaterial::releaseTexture, then the new texture.
+ static inline void setMaterialTexture(GSmaterial *material, GStexture *texture) {
+-    if (engineMember<GSmaterialData *>(material, 0x8)->_50) {
+-        if (engineMember<GStexture *>(material, 0x14) && (engineMember<u32>(material, 0x28) & (1 << 0))) {
+-            engineMember<GStexture *>(material, 0x14)->fn_8023E2D0();
+-            engineMember<u32>(material, 0x28) &= ~(1 << 0);
++    if (material->mOrigMatData->_50) {
++        if (material->_14 && (material->_28 & (1 << 0))) {
++            material->_14->fn_8023E2D0();
++            material->_28 &= ~(1 << 0);
+         }
+-        engineMember<GStexture *>(material, 0x14) = texture;
++        material->_14 = texture;
+     }
+ }
+ 
+@@ -563,7 +558,7 @@ BOOL fn_8003F6F4(Unk8003E910 *arg0, GSobject *object, bool arg2) {
+                     }
+                     GSmaterial *material = getMeshMaterial(object, entry->_08);
+                     if (material != NULL && entry->_18 != NULL) {
+-                        const GSmaterialData *data = engineMember<GSmaterialData *>(material, 0xC);
++                        const GSmaterialData *data = material->mMatData;
+                         if (data != NULL && data->mName != NULL) {
+                             entry->_1C = data->mName;
+                             object->fn_801F6264(data->mName, entry->_18);
+@@ -632,10 +627,10 @@ void fn_8003FE04(Unk8003E910 *arg0, u16 arg1, u16 arg2, u16 arg3, u16 arg4) {
+         for (u16 j = 0; j < 5; j++) {
+             GSobject *object = arg0->_018[i]._0C[j]._14;
+             if (object != NULL) {
+-                engineMember<u16>(object, 0x14C) = arg1;
+-                engineMember<u16>(object, 0x14E) = arg2;
+-                engineMember<u16>(object, 0x150) = arg3;
+-                engineMember<u16>(object, 0x152) = arg4;
++                object->_14c_0 = arg1;
++                object->_14c_1 = arg2;
++                object->_150_0 = arg3;
++                object->_150_1 = arg4;
+                 getObjectFlags(object) |= 0x100;
+             }
+         }
+diff --git a/src/.unsorted/80049084.cpp b/src/.unsorted/80049084.cpp
+index 4b39ef7e..d7025355 100644
+--- a/src/.unsorted/80049084.cpp
++++ b/src/.unsorted/80049084.cpp
+@@ -24,29 +24,24 @@ static const f32 ENDLESS_DURATION = 1.86624e9f;
+ 
+ // TODO GSobject has no accessor for these members yet. Only the helpers below read them at their offset; they go away
+ // once the class has the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline GSobjectData *getObjectData(GSobject *object) {
+-    return engineMember<GSobjectData *>(object, 0x4);
++    return object->mData;
+ }
+ 
+ static inline GSnull **getNodes(GSobject *object) {
+-    return engineMember<GSnull **>(object, 0x8);
++    return object->mNodes;
+ }
+ 
+ static inline u16 &getObjectFlags(GSobject *object) {
+-    return engineMember<u16>(object, 0xDC);
++    return object->mFlags;
+ }
+ 
+ static inline u16 getNodeCount(const GSobject *object) {
+-    return engineMember<const u16>(object, 0xDE);
++    return object->mNodeCount;
+ }
+ 
+ static inline const GSboundingBox *getBoundingBox(const GSobject *object) {
+-    return object ? &engineMember<const GSboundingBox>(object, 0x120) : NULL;
++    return object ? &object->mBoundingBox : NULL;
+ }
+ 
+ static inline GSanimationData *getAnimation(GSobject *object, u16 index) {
+diff --git a/src/.unsorted/800B9E10.cpp b/src/.unsorted/800B9E10.cpp
+index a12e0256..64eb6155 100644
+--- a/src/.unsorted/800B9E10.cpp
++++ b/src/.unsorted/800B9E10.cpp
+@@ -104,13 +104,8 @@ struct Unk803FBD28 {
+ 
+ // TODO GSrenderTarget, GSrender and GSobject have no accessor for these members yet. Only helpers read
+ // them at their offset; they go away once the classes have the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline GScamera *&getTargetCamera(GSrenderTarget *target) {
+-    return engineMember<GScamera *>(target, 0xC);
++    return target->_c;
+ }
+ 
+ static inline u32 getProjection(const GScamera *camera) {
+@@ -125,11 +120,11 @@ static inline void setFovY(GScamera *camera, f32 fovY) {
+ }
+ 
+ static inline f64 getVideoTime() {
+-    return engineMember<f64>(GSrender::sInstance, 0xA0) / GSrender::sInstance->getRefreshRate();
++    return GSrender::sInstance->_a0 / GSrender::sInstance->getRefreshRate();
+ }
+ 
+ static inline GSanimationData *getAnimation(GSobject *object, u16 index) {
+-    GSobjectData *data = engineMember<GSobjectData *>(object, 0x4);
++    GSobjectData *data = object->mData;
+     if (!data) {
+         return NULL;
+     }
+@@ -787,7 +782,8 @@ s32 fn_800BBB54() {
+                 fn_800BA5EC(9, 0);
+             }
+             fn_800BA9F0(0, 0x2C9A);
+-            const Unk803FBD28 *names = &lbl_803FBD28[fn_800BB9F0(lbl_8063EEDD)];
++            const Unk803FBD28 *names;
++            names = &lbl_803FBD28[fn_800BB9F0(lbl_8063EEDD)];
+             color = fn_800BB9D4(lbl_8063EEDD);
+             fn_800BA9F0(2, names->_8[color]);
+             fn_800BA9F0(3, names->_2[color]);
+@@ -3740,11 +3736,11 @@ void fn_800C4AD4(u32 index) {
+ 
+ // TODO Name: the rectangle that the object is drawn in.
+ static inline void setObjectScissor(GSobject *object, u16 x, u16 y, u16 width, u16 height) {
+-    engineMember<u16>(object, 0x14C) = x;
+-    engineMember<u16>(object, 0x14E) = y;
+-    engineMember<u16>(object, 0x150) = width;
+-    engineMember<u16>(object, 0x152) = height;
+-    engineMember<u16>(object, 0xDC) |= 0x100;
++    object->_14c_0 = x;
++    object->_14c_1 = y;
++    object->_150_0 = width;
++    object->_150_1 = height;
++    object->mFlags |= 0x100;
+ }
+ 
+ // TODO Sets the part of the screen where a trainer model is drawn. The rectangle is given for a 4:3 screen.
+@@ -3902,7 +3898,12 @@ void fn_800C516C(Unk80036F88 *object) {
+ }
+ 
+ // The background color of fn_800C51EC as an RGB5A3 texel.
++#ifdef PBR_PC
++static const u16 TEXEL_MAGENTA = 0x1FFC; // textures keep the console's byte order
++void pbr_readCopiedTexture(GStexture *texture);
++#else
+ static const u16 TEXEL_MAGENTA = 0xFC1F;
++#endif
+ 
+ // TODO Draws a trainer model into arg1 on magenta, then copies the middle to arg2 with the magenta made transparent.
+ void fn_800C51EC(Unk80036F88 *object, GStexture *arg1, GStexture *arg2, GSscene *scene, BOOL arg4) {
+@@ -3931,6 +3932,9 @@ void fn_800C51EC(Unk80036F88 *object, GStexture *arg1, GStexture *arg2, GSscene
+     }
+     setFovY(&camera, 24.f);
+     fn_8003D9FC(object, arg1, &camera, scene, clearColor);
++#ifdef PBR_PC
++    pbr_readCopiedTexture(arg1);
++#endif
+     u16 *source = reinterpret_cast<u16 *>(fn_8023E434(arg1, 0));
+     u16 *destination = reinterpret_cast<u16 *>(fn_8023E434(arg2, 0));
+     u16 x;
+diff --git a/src/.unsorted/800E96C4.cpp b/src/.unsorted/800E96C4.cpp
+index f44af5c5..794764cb 100644
+--- a/src/.unsorted/800E96C4.cpp
++++ b/src/.unsorted/800E96C4.cpp
+@@ -386,7 +386,11 @@ void fn_800E9F50(u32 arg0) {
+                 count++;
+                 color = 0xFFFF;
+             } else {
++#ifdef PBR_PC
++                color = 0xFF2F; // textures keep the console's byte order
++#else
+                 color = 0x2FFF;
++#endif
+             }
+             if (texels) {
+                 // A square of 6 texels for each cell; the picture is in tiles of 4 by 4 texels of 16 bits.
+diff --git a/src/.unsorted/800F8AC4.cpp b/src/.unsorted/800F8AC4.cpp
+index 99f475f3..b5c2d347 100644
+--- a/src/.unsorted/800F8AC4.cpp
++++ b/src/.unsorted/800F8AC4.cpp
+@@ -34,18 +34,13 @@
+ 
+ // TODO GSobject has no accessor for these members yet. Only the helper below writes them at their offset; it goes away
+ // once the class has the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ // Bit 8 of the flags makes the object use the rectangle as its scissor.
+ static inline void setObjectScissor(GSobject *object, u16 x, u16 y, u16 width, u16 height) {
+-    engineMember<u16>(object, 0x14C) = x;
+-    engineMember<u16>(object, 0x14E) = y;
+-    engineMember<u16>(object, 0x150) = width;
+-    engineMember<u16>(object, 0x152) = height;
+-    engineMember<u16>(object, 0xDC) |= 1 << 8;
++    object->_14c_0 = x;
++    object->_14c_1 = y;
++    object->_150_0 = width;
++    object->_150_1 = height;
++    object->mFlags |= 1 << 8;
+ }
+ 
+ static inline GSscene *getScene(const Unk80036F88 *object) {
+diff --git a/src/.unsorted/80104354.cpp b/src/.unsorted/80104354.cpp
+index 4454731f..e1b27459 100644
+--- a/src/.unsorted/80104354.cpp
++++ b/src/.unsorted/80104354.cpp
+@@ -136,25 +136,20 @@ static const u16 SAVE_NOTICE_FRAMES = 300;
+ 
+ // TODO GSobject, GSnull and GSvideo have no accessor for these members yet. Only the helpers below read them at their
+ // offset; they go away once the classes have the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline u16 &getObjectFlags(GSobject *object) {
+-    return engineMember<u16>(object, 0xDC);
++    return object->mFlags;
+ }
+ 
+ static inline u16 getNodeCount(const GSobject *object) {
+-    return engineMember<const u16>(object, 0xDE);
++    return object->mNodeCount;
+ }
+ 
+ static inline bool hasAnimation(const GSnull *node) {
+-    return engineMember<GSanimationPlayer *const>(node, 0x4) != NULL;
++    return node->mPlayer != NULL;
+ }
+ 
+ static inline GSnull **getNodes(GSobject *object) {
+-    return engineMember<GSnull **>(object, 0x8);
++    return object->mNodes;
+ }
+ 
+ static inline const GSvec &getPosition(GSobject *object) {
+diff --git a/src/.unsorted/80155B50.cpp b/src/.unsorted/80155B50.cpp
+index fcb63487..0e46c33b 100644
+--- a/src/.unsorted/80155B50.cpp
++++ b/src/.unsorted/80155B50.cpp
+@@ -71,45 +71,40 @@
+ 
+ // TODO The gs classes have no accessor for these members yet. Only the helpers below read them at their offset, as in
+ // 80036F88.cpp; they go away once the classes have the accessors.
+-template <typename T>
+-static inline T &engineMember(const void *object, u32 offset) {
+-    return *(T *)((u8 *)object + offset);
+-}
+-
+ static inline GSnull **getNodes(GSobject *object) {
+-    return engineMember<GSnull **>(object, 0x8);
++    return object->mNodes;
+ }
+ 
+ static inline u16 getNodeCount(const GSobject *object) {
+-    return engineMember<const u16>(object, 0xDE);
++    return object->mNodeCount;
+ }
+ 
+ static inline GSmaterial *getMeshMaterial(GSobject *object, u16 index) {
+-    GSmesh **meshes = engineMember<GSmesh **>(object, 0x1C);
++    GSmesh **meshes = object->mMeshLookup;
+     if (!meshes) {
+         return NULL;
+     }
+-    if (index >= engineMember<u16>(object, 0xE6)) {
++    if (index >= object->mMeshCount) {
+         return NULL;
+     }
+     return meshes[index]->getMaterial();
+ }
+ 
+ static inline const GSmaterialData *getMaterialData(const GSmaterial *material) {
+-    return engineMember<const GSmaterialData *const>(material, 0xC);
++    return material->mMatData;
+ }
+ 
+ static inline u16 &getNodeFlags(GSnull *node) {
+-    return engineMember<u16>(node, 0x10);
++    return node->mFlags;
+ }
+ 
+ static inline void setLocalTranslation(GSnull *node, const GSvec &translation) {
+-    engineMember<GSvec>(node, 0x20) = translation;
++    node->mLocalTranslation = translation;
+     node->markNeedsUpdate(true);
+ }
+ 
+ static inline void setLocalRotation(GSnull *node, const GSquat &rotation) {
+-    engineMember<GSquat>(node, 0x2C) = rotation;
++    node->mLocalRotationQuat = rotation;
+     getNodeFlags(node) &= ~FLAG_UPDATE_LOCAL_ROTATION_QUAT;
+     node->markNeedsUpdate(true);
+ }
+@@ -122,7 +117,7 @@ static inline void makeNonzero(f32 &value) {
+ }
+ 
+ static inline void setLocalScale(GSnull *node, const GSvec &scale) {
+-    GSvec &localScale = engineMember<GSvec>(node, 0x48);
++    GSvec &localScale = node->mLocalScale;
+     localScale = scale;
+     makeNonzero(localScale.x);
+     makeNonzero(localScale.y);
+@@ -131,15 +126,15 @@ static inline void setLocalScale(GSnull *node, const GSvec &scale) {
+ }
+ 
+ static inline const GSanimationPlayer *getPlayer(const GSnull *node) {
+-    return engineMember<GSanimationPlayer *const>(node, 0x4);
++    return node->mPlayer;
+ }
+ 
+ static inline const GSkeyframeData *getAnimation(const GSanimationPlayer *player) {
+-    return engineMember<GSkeyframeData *const>(player, 0x0);
++    return player->mAnimData;
+ }
+ 
+ static inline u16 getPlayerFlags(const GSanimationPlayer *player) {
+-    return engineMember<const u16>(player, 0x6);
++    return player->mFlags;
+ }
+ 
+ // GSanimationPlayer::isPlaying does not match in fn_801573E4.
+@@ -172,7 +167,7 @@ static inline f32 getAnimLength(const GSnull *node) {
+ }
+ 
+ static inline GScamera *&getTargetCamera(GSrenderTarget *target) {
+-    return engineMember<GScamera *>(target, 0xC);
++    return target->_c;
+ }
+ 
+ static inline void hideNode(GSnull *node) {
+diff --git a/src/.unsorted/802F401C.cpp b/src/.unsorted/802F401C.cpp
+index c45ae102..e7993757 100644
+--- a/src/.unsorted/802F401C.cpp
++++ b/src/.unsorted/802F401C.cpp
+@@ -294,10 +294,17 @@ s32 fn_802F4910() {
+ }
+ 
+ // Set of the entries in the states 2 to 6.
++// After a failed start there is no work any more: the console then reads its lowest memory, which has no active entries.
++#ifdef PBR_PC
++#define MPDL_IS_RUNNING() (lbl_80640214 && getWork() != NULL)
++#else
++#define MPDL_IS_RUNNING() lbl_80640214
++#endif
++
+ static inline u32 getActiveEntries() {
+     u32 entries = 0;
+ 
+-    if (lbl_80640214) {
++    if (MPDL_IS_RUNNING()) {
+         const Unk802EF150 *parent = getWork()->mParent;
+         for (s32 i = 1; i < (s32)ARRAY_LENGTH(parent->mEntries); i++) {
+             if (parent->mEntries[i].mState >= 2 && parent->mEntries[i].mState <= 6) {
+@@ -334,7 +341,7 @@ u32 fn_802F49BC() {
+ BOOL fn_802F4B30(s32 station, Unk802F4B30 *info) {
+     BOOL result = FALSE;
+ 
+-    if (lbl_80640214) {
++    if (MPDL_IS_RUNNING()) {
+         const Unk802EF004 &entry = lbl_80640200->mParent->mEntries[station];
+         bool isParent = station == 0;
+         s32 state = entry.mState;
+diff --git a/src/ds/battle/battle_controller_player.cpp b/src/ds/battle/battle_controller_player.cpp
+index d1a9213c..9bd59a40 100644
+--- a/src/ds/battle/battle_controller_player.cpp
++++ b/src/ds/battle/battle_controller_player.cpp
+@@ -535,8 +535,10 @@ static void BattleControllerPlayer_CommandSelectionInput(BattleSystem *battleSys
+                 break;
+ 
+             case COMMAND_SELECTION_PARTY_SELECT_INIT:
+-                int doublesSelection = MAX_PARTY_SIZE;
+-                BOOL canSwitch = Battler_IsTrapped(battleSys, battleCtx, i);
++                int doublesSelection;
++                doublesSelection = MAX_PARTY_SIZE;
++                BOOL canSwitch;
++                canSwitch = Battler_IsTrapped(battleSys, battleCtx, i);
+ 
+                 // Check the partner's choice in a double battle
+                 if ((BattleSystem_GetBattlerType(battleSys, i) == BATTLER_TYPE_PLAYER_SIDE_SLOT_2 ||
+@@ -2961,7 +2963,8 @@ static inline BOOL BattleControllerPlayer_TriggerImmunityAbilities(BattleSystem
+     do {
+         switch (battleCtx->abilityCheckState) {
+             case IMMUNITY_ABILITY_STATE_CHECK:
+-                int nextSeq = BattleSystem_TriggerImmunityAbility(battleCtx, battleCtx->attacker, battleCtx->defender);
++                int nextSeq;
++                nextSeq = BattleSystem_TriggerImmunityAbility(battleCtx, battleCtx->attacker, battleCtx->defender);
+ 
+                 if ((nextSeq && (battleCtx->moveStatusFlags & MOVE_STATUS_DID_NOT_HIT) == FALSE) ||
+                     nextSeq == BATTLE_SUBSCRIPT_BLOCKED_BY_SOUNDPROOF) {
+@@ -3415,7 +3418,8 @@ enum AfterMoveEffectState {
+ static void BattleControllerPlayer_AfterMoveEffects(BattleSystem *battleSys, BattleContext *battleCtx) {
+     switch (battleCtx->afterMoveEffectState) {
+         case AFTER_MOVE_EFFECT_TOGGLE_VANISH_FLAG:
+-            BOOL anyFlipped = FALSE;
++            BOOL anyFlipped;
++            anyFlipped = FALSE;
+             while (battleCtx->afterMoveEffectTemp < BattleSystem_GetMaxBattlers(battleSys)) {
+                 if ((battleCtx->battleMons[battleCtx->afterMoveEffectTemp].moveEffectsMask &
+                      MOVE_EFFECT_SEMI_INVULNERABLE) == FALSE &&
+@@ -3449,7 +3453,8 @@ static void BattleControllerPlayer_AfterMoveEffects(BattleSystem *battleSys, Bat
+             }
+ 
+         case AFTER_MOVE_EFFECT_TRIGGER_SWITCH_IN_EFFECTS:
+-            int switchinSeq = BattleSystem_TriggerEffectOnSwitch(battleSys, battleCtx);
++            int switchinSeq;
++            switchinSeq = BattleSystem_TriggerEffectOnSwitch(battleSys, battleCtx);
+             if (switchinSeq) {
+                 LOAD_SUBSEQ(switchinSeq);
+                 battleCtx->commandNext = battleCtx->command;
+@@ -3508,7 +3513,8 @@ static void BattleControllerPlayer_AfterMoveEffects(BattleSystem *battleSys, Bat
+ 
+         case AFTER_MOVE_EFFECT_HELD_ITEM_STATUS:
+             int battler;
+-            BOOL result = FALSE;
++            BOOL result;
++            result = FALSE;
+             int nextSeq;
+ 
+             while (battleCtx->afterMoveEffectTemp < BattleSystem_GetMaxBattlers(battleSys)) {
+diff --git a/src/ds/battle/battle_lib.cpp b/src/ds/battle/battle_lib.cpp
+index 1c760228..77fc9a47 100644
+--- a/src/ds/battle/battle_lib.cpp
++++ b/src/ds/battle/battle_lib.cpp
+@@ -740,7 +740,8 @@ void BattleMon_AddVal(BattleMon *mon, enum BattleMonParam paramID, int val) {
+         case BATTLEMON_CUR_PP_2:
+         case BATTLEMON_CUR_PP_3:
+         case BATTLEMON_CUR_PP_4:
+-            int maxPP =
++            int maxPP;
++            maxPP =
+                 MoveTable_CalcMaxPP(mon->moves[paramID - BATTLEMON_CUR_PP_1], mon->ppUps[paramID - BATTLEMON_CUR_PP_1]);
+             if (mon->ppCur[paramID - BATTLEMON_CUR_PP_1] + val > maxPP) {
+                 mon->ppCur[paramID - BATTLEMON_CUR_PP_1] = maxPP;
+diff --git a/src/ds/battle/battle_script.cpp b/src/ds/battle/battle_script.cpp
+index edec6e39..d257ec56 100644
+--- a/src/ds/battle/battle_script.cpp
++++ b/src/ds/battle/battle_script.cpp
+@@ -6829,7 +6829,8 @@ static void BattleScript_GetExpTask(Unk8063D230 *task, void *inData) {
+                 BattleSystem_SetRedHPSoundFlag(data->battleSys, 2); // turn off
+             }
+ 
+-            u32 totalExp = 0;
++            u32 totalExp;
++            totalExp = 0;
+             msg.id = BATTLE_STRING_POKEMON_GAINED_EXP_POINTS;
+ 
+             if (Pokemon_GetValue(mon, MON_DATA_HP, NULL) &&
+diff --git a/src/ds/pokemon.cpp b/src/ds/pokemon.cpp
+index 228c36ca..080404c0 100644
+--- a/src/ds/pokemon.cpp
++++ b/src/ds/pokemon.cpp
+@@ -637,6 +637,13 @@ u32 BoxPokemon_GetDataInternal(BoxPokemon *boxMon, s32 param, void *dest) {
+     return result;
+ }
+ 
++// Where a u32 has its lowest halfword and byte
++#ifdef PBR_PC
++enum { LOW_U16 = 0, LOW_U8 = 0 };
++#else
++enum { LOW_U16 = 1, LOW_U8 = 3 };
++#endif
++
+ void Pokemon_SetValue(Pokemon *mon, u32 param, const void *value) {
+     if (!mon->box.partyDecrypted) {
+         u16 checksum = Pokemon_GetDataChecksum(mon->box.data, sizeof(mon->box.data));
+@@ -649,15 +656,15 @@ void Pokemon_SetValue(Pokemon *mon, u32 param, const void *value) {
+     // value points to a u32; the narrower fields take its low part.
+     switch (param) {
+         case MON_DATA_STATUS:          mon->party.status = *(const u32 *)value; break;
+-        case MON_DATA_LEVEL:           mon->party.level = ((const u8 *)value)[3]; break;
+-        case MON_DATA_BALL_CAPSULE_ID: mon->party.ballCapsuleID = ((const u8 *)value)[3]; break;
+-        case MON_DATA_HP:              mon->party.hp = ((const u16 *)value)[1]; break;
+-        case MON_DATA_MAX_HP:          mon->party.maxHP = ((const u16 *)value)[1]; break;
+-        case MON_DATA_ATK:             mon->party.attack = ((const u16 *)value)[1]; break;
+-        case MON_DATA_DEF:             mon->party.defense = ((const u16 *)value)[1]; break;
+-        case MON_DATA_SPEED:           mon->party.speed = ((const u16 *)value)[1]; break;
+-        case MON_DATA_SP_ATK:          mon->party.spAtk = ((const u16 *)value)[1]; break;
+-        case MON_DATA_SP_DEF:          mon->party.spDef = ((const u16 *)value)[1]; break;
++        case MON_DATA_LEVEL:           mon->party.level = ((const u8 *)value)[LOW_U8]; break;
++        case MON_DATA_BALL_CAPSULE_ID: mon->party.ballCapsuleID = ((const u8 *)value)[LOW_U8]; break;
++        case MON_DATA_HP:              mon->party.hp = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_MAX_HP:          mon->party.maxHP = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_ATK:             mon->party.attack = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_DEF:             mon->party.defense = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_SPEED:           mon->party.speed = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_SP_ATK:          mon->party.spAtk = ((const u16 *)value)[LOW_U16]; break;
++        case MON_DATA_SP_DEF:          mon->party.spDef = ((const u16 *)value)[LOW_U16]; break;
+         case MON_DATA_MAIL:
+         case MON_DATA_BALL_CAPSULE:    break;
+         default:                       BoxPokemon_SetDataInternal(&mon->box, param, value); break;
+@@ -1650,8 +1657,8 @@ u32 Pokemon_GetValue(Pokemon *mon, u32 param, void *dest) {
+ void BoxPokemon_SetDataInternal(BoxPokemon *boxMon, u32 param, const void *value) {
+     const u32 *u32Value = (const u32 *)value;
+     // The game keeps passing a u32; the narrower values are its low part.
+-    const u16 *u16Value = (const u16 *)value + 1;
+-    const u8 *u8Value = (const u8 *)value + 3;
++    const u16 *u16Value = (const u16 *)value + LOW_U16;
++    const u8 *u8Value = (const u8 *)value + LOW_U8;
+     PokemonDataBlockA *blockA = (PokemonDataBlockA *)BoxPokemon_GetDataBlock(boxMon, boxMon->personality, DATA_BLOCK_A);
+     PokemonDataBlockB *blockB = (PokemonDataBlockB *)BoxPokemon_GetDataBlock(boxMon, boxMon->personality, DATA_BLOCK_B);
+     PokemonDataBlockC *blockC = (PokemonDataBlockC *)BoxPokemon_GetDataBlock(boxMon, boxMon->personality, DATA_BLOCK_C);
+diff --git a/src/gs/render/GStexture.cpp b/src/gs/render/GStexture.cpp
+index 208cd9d7..e7d2fe4f 100644
+--- a/src/gs/render/GStexture.cpp
++++ b/src/gs/render/GStexture.cpp
+@@ -11,6 +11,7 @@
+ #ifdef PBR_PC
+ // From Aurora: these also tell it that the data is new
+ extern "C" void GXInitTexObjData(GXTexObj *obj, const void *data);
++extern "C" void GXDestroyCopyTex(void *dest);
+ extern "C" void GXInitTlutObjData(GXTlutObj *obj, const void *data);
+ #endif
+ 
+@@ -553,6 +554,9 @@ void GStexture::fn_8023E2D0() {
+         _6 = false;
+ 
+         if (_24) {
++#ifdef PBR_PC
++            GXDestroyCopyTex(mMipmaps[0]); // the memory may become another texture
++#endif
+             if (_50) {
+                 GSrender::sInstance->fn_8023B88C(_50);
+                 _50 = NULL;

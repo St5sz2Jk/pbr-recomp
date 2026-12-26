@@ -1,0 +1,225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 22:05:48 -0500
+Subject: [PATCH] Port: more than 60 pictures per second with the game at 60
+ steps
+
+---
+ include/pc/picture_rate.hpp | 13 +++++++++++++
+ src/.unsorted/800097D8.cpp  |  8 ++++++++
+ src/gs/GSmenuModule.cpp     | 31 +++++++++++++++++++++++++++++++
+ src/gs/GSvideo.cpp          |  6 ++++++
+ src/gs/render/GSrender.cpp  |  7 +++++++
+ src/main.cpp                | 16 ++++++++++++++++
+ 6 files changed, 81 insertions(+)
+ create mode 100644 include/pc/picture_rate.hpp
+
+diff --git a/include/pc/picture_rate.hpp b/include/pc/picture_rate.hpp
+new file mode 100644
+index 00000000..359c68a7
+--- /dev/null
++++ b/include/pc/picture_rate.hpp
+@@ -0,0 +1,13 @@
++#pragma once
++
++#include "gs/GStask.hpp"
++
++extern "C" int pc_refresh_rate(void);
++// More than 60 pictures per second, see src/game/picture_rate.cpp of the port.
++void pbr_runPicture(GStaskCallback render);
++void pbr_setDrawing(bool drawing);
++bool pbr_isStep();
++f32 pbr_stepTime();
++enum MenuPart { MENU_BACK, MENU_FRONT, MENU_LAST, MENU_PARTS };
++void pbr_drawMenus(MenuPart part, void (*draw)());
++f32 pbr_elapsed(f32 time, bool counted);
+diff --git a/src/.unsorted/800097D8.cpp b/src/.unsorted/800097D8.cpp
+index 6c7b273d..8b659020 100644
+--- a/src/.unsorted/800097D8.cpp
++++ b/src/.unsorted/800097D8.cpp
+@@ -22,6 +22,9 @@
+ #include <string.h>
+ 
+ #include "common.hpp"
++#ifdef PBR_PC
++#include "pc/picture_rate.hpp"
++#endif
+ 
+ extern f32 lbl_8063D988;
+ 
+@@ -483,6 +486,11 @@ void fn_8000A73C() {
+ 
+ // TODO Name: updates the object. fn_80006A88 stores this function in the GSrender object.
+ void fn_8000A77C(f32) {
++#ifdef PBR_PC
++    if (!pbr_isStep()) {
++        return;
++    }
++#endif
+     if (lbl_8063E930 != NULL) {
+         fn_8000A0F0(lbl_8063E930);
+     }
+diff --git a/src/gs/GSmenuModule.cpp b/src/gs/GSmenuModule.cpp
+index a0cd849e..2fae6a3f 100644
+--- a/src/gs/GSmenuModule.cpp
++++ b/src/gs/GSmenuModule.cpp
+@@ -16,6 +16,9 @@
+ #include <cstring>
+ 
+ #include "common.hpp"
++#ifdef PBR_PC
++#include "pc/picture_rate.hpp"
++#endif
+ 
+ extern GSmeshRenderSettings *sLastMeshRenderSettings;
+ extern GSmaterialData *lbl_8063F3AC;
+@@ -173,6 +176,14 @@ void GSmenuModule::fn_80236AE0() {
+ }
+ 
+ void GSmenuModule::update(f32 deltaTime) {
++#ifdef PBR_PC
++    if (!pbr_isStep()) {
++        return;
++    }
++    if (pc_refresh_rate() != 60) {
++        deltaTime = pbr_stepTime();
++    }
++#endif
+     if (GSrender::sInstance->_unkCondition1()) {
+         deltaTime = 0.f;
+     }
+@@ -187,6 +198,18 @@ void GSmenuModule::update(f32 deltaTime) {
+     }
+ }
+ 
++#ifdef PBR_PC
++static void drawBack() {
++    GSrender::sInstance->fn_80234BF8(0.f, 0.f, 640.f, 480.f, 0.f, 100000.f);
++    fn_80253D2C(true);
++}
++
++static void drawFront() {
++    GSrender::sInstance->fn_80234BF8(0.f, 0.f, 640.f, 480.f, 0.f, 100000.f);
++    fn_80253D2C(false);
++}
++#endif
++
+ void GSmenuModule::fn_80236AE4(GScamera *camera) {
+     u32 key = GSrenderTarget::getActiveKey();
+ 
+@@ -211,8 +234,16 @@ void GSmenuModule::fn_80236AE4(GScamera *camera) {
+ 
+     u32 key104 = _104;
+     if (key == key104 || key == _108) {
++#ifdef PBR_PC
++        if (key == key104) {
++            pbr_drawMenus(MENU_BACK, drawBack);
++        } else {
++            pbr_drawMenus(MENU_FRONT, drawFront);
++        }
++#else
+         GSrender::sInstance->fn_80234BF8(0.f, 0.f, 640.f, 480.f, 0.f, 100000.f);
+         fn_80253D2C(key == key104);
++#endif
+     } else if (key == _100 || key == _10c || key == _110) {
+         bool opaque = key != _110;
+         sLastMeshRenderSettings = NULL;
+diff --git a/src/gs/GSvideo.cpp b/src/gs/GSvideo.cpp
+index 46f120b8..a9c9a166 100644
+--- a/src/gs/GSvideo.cpp
++++ b/src/gs/GSvideo.cpp
+@@ -8,6 +8,9 @@
+ #include <cstring>
+ 
+ #include "common.hpp"
++#ifdef PBR_PC
++#include "pc/picture_rate.hpp"
++#endif
+ 
+ // TODO Name; the refresh rate relative to 60 Hz
+ f32 lbl_8063D988 = 1.f;
+@@ -610,6 +613,9 @@ f32 GSvideo::fn_8023FFEC() const {
+         return 0.f;
+     }
+ 
++#ifdef PBR_PC
++    return pbr_elapsed(_81 ? _90 : _7c + 1, !_81);
++#endif
+     if (_81) {
+         return _90;
+     }
+diff --git a/src/gs/render/GSrender.cpp b/src/gs/render/GSrender.cpp
+index f5ac202e..2f393d20 100644
+--- a/src/gs/render/GSrender.cpp
++++ b/src/gs/render/GSrender.cpp
+@@ -13,6 +13,9 @@
+ #include <revolution/cx.h>
+ 
+ #include "common.hpp"
++#ifdef PBR_PC
++#include "pc/picture_rate.hpp"
++#endif
+ 
+ extern void *fn_80007940();
+ extern void *fn_800079C0();
+@@ -265,7 +268,11 @@ void GSrender::draw() {
+     mState->_0 |= (1 << 6);
+ 
+     if (_172c) {
++#ifdef PBR_PC
++        pbr_drawMenus(MENU_LAST, _172c);
++#else
+         _172c();
++#endif
+     }
+ 
+     fn_80240440();
+diff --git a/src/main.cpp b/src/main.cpp
+index b1792bf4..95227ad6 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -38,6 +38,9 @@
+ #include <revolution/vi.h>
+ 
+ #include "common.hpp"
++#ifdef PBR_PC
++#include "pc/picture_rate.hpp"
++#endif
+ 
+ void fn_80006980(u32, void *);
+ void fn_80006A00(u32, void *);
+@@ -73,6 +76,9 @@ u8 lbl_8063E900;
+ 
+ // "main render"
+ void fn_80006980(u32, void *) {
++#ifdef PBR_PC
++    pbr_setDrawing(true);
++#endif
+     // TODO(samm) Single inline?
+     u8 refreshRate = GSvideo::getInstance()->getRefreshRate();
+     f32 deltaTime = GSvideo::getInstance()->fn_8023FFEC() / refreshRate;
+@@ -80,6 +86,12 @@ void fn_80006980(u32, void *) {
+     GSrender::sInstance->update(deltaTime > 0.f ? deltaTime : 0.f);
+     GSrender::sInstance->draw();
+ 
++#ifdef PBR_PC
++    pbr_setDrawing(false);
++    if (!pbr_isStep()) {
++        return;
++    }
++#endif
+     if (lbl_8063E8FC) {
+         fn_8000AE8C();
+     }
+@@ -249,7 +261,11 @@ int main(void) {
+         if (lbl_8063E900) {
+             fn_80007260();
+         }
++#ifdef PBR_PC
++        pbr_runPicture(fn_80006980);
++#else
+         GStask::runMainTasks();
++#endif
+     }
+ }
+ 

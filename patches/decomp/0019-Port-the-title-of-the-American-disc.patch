@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 01:53:46 -0500
+Subject: [PATCH] Port: the title of the American disc
+
+---
+ src/.unsorted/80052060.cpp | 35 +++++++++++++++++++++++++++--------
+ 1 file changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/src/.unsorted/80052060.cpp b/src/.unsorted/80052060.cpp
+index 8233759b..235fd1db 100644
+--- a/src/.unsorted/80052060.cpp
++++ b/src/.unsorted/80052060.cpp
+@@ -1010,15 +1010,34 @@ void fn_80054490(int) {}
+ void fn_80054494(u8) {}
+ 
+ // Archive of the title, for each language.
++#ifdef PBR_PC
++// The American disc has one title for its one language.
++extern "C" int pc_american_disc(void);
++static inline u32 titleLanguage() {
++    return pc_american_disc() ? 5 : fn_80058BA4();
++}
++/* 0x803FB7BC */ static const u32 lbl_803FB7BC[6] = {1036, 1038, 1040, 1037, 1039, 1027};
++#else
++#define titleLanguage fn_80058BA4
+ /* 0x803FB7BC */ static const u32 lbl_803FB7BC[5] = {1036, 1038, 1040, 1037, 1039};
++#endif
+ 
+ // Files of that archive, for each language: scene of the button prompt, particles, scene of the background, layout.
++#ifdef PBR_PC
++/* 0x803FB7D0 */ static const u32 lbl_803FB7D0[4][6] = {
++    {0x2BA40400, 0x2BA70400, 0x2BA80400, 0x2BA50400, 0x2BA60400, 0x273F0400},
++    {0x273E0A00, 0x273E0A00, 0x273E0A00, 0x273E0A00, 0x273E0A00, 0x273E0A00},
++    {0x215C0400, 0x215C0400, 0x215C0400, 0x215C0400, 0x215C0400, 0x215C0400},
++    {0x278A1A00, 0x278A1A00, 0x278A1A00, 0x278A1A00, 0x278A1A00, 0x278A1A00},
++};
++#else
+ /* 0x803FB7D0 */ static const u32 lbl_803FB7D0[4][5] = {
+     {0x2BA40400, 0x2BA70400, 0x2BA80400, 0x2BA50400, 0x2BA60400},
+     {0x273E0A00, 0x273E0A00, 0x273E0A00, 0x273E0A00, 0x273E0A00},
+     {0x215C0400, 0x215C0400, 0x215C0400, 0x215C0400, 0x215C0400},
+     {0x278A1A00, 0x278A1A00, 0x278A1A00, 0x278A1A00, 0x278A1A00},
+ };
++#endif
+ 
+ // TODO Name: starts a particle from its first frame.
+ static inline void startParticle(GSparticle *particle) {
+@@ -1374,38 +1393,38 @@ void Unk80475338::fn_800552D8() {
+ 
+ // TODO Name: returns the archive of the title in the current language.
+ u32 Unk80475338::fn_800552F8() {
+-    return lbl_803FB7BC[fn_80058BA4()];
++    return lbl_803FB7BC[titleLanguage()];
+ }
+ 
+ // TODO Name: returns the scene of the button prompt, in the current language.
+ u32 Unk80475338::fn_80055328() {
+-    return lbl_803FB7D0[0][fn_80058BA4()];
++    return lbl_803FB7D0[0][titleLanguage()];
+ }
+ 
+ // TODO Name: returns the particles of the archive of the title in the current language.
+ u32 Unk80475338::fn_80055358() {
+-    return lbl_803FB7D0[1][fn_80058BA4()];
++    return lbl_803FB7D0[1][titleLanguage()];
+ }
+ 
+ // TODO Name: returns the scene of the background of the archive of the title in the current language.
+ u32 Unk80475338::fn_8005538C() {
+-    return lbl_803FB7D0[2][fn_80058BA4()];
++    return lbl_803FB7D0[2][titleLanguage()];
+ }
+ 
+ // TODO Name: returns the layout of the archive of the title in the current language.
+ u32 Unk80475338::fn_800553C0() {
+-    return lbl_803FB7D0[3][fn_80058BA4()];
++    return lbl_803FB7D0[3][titleLanguage()];
+ }
+ 
+ // TODO Name: loads the archive of the title in the current language.
+ void Unk80475338::fn_800553F4() {
+-    GSfsys::loadFsys(lbl_803FB7BC[fn_80058BA4()]);
++    GSfsys::loadFsys(lbl_803FB7BC[titleLanguage()]);
+ }
+ 
+ // TODO Name: frees the archive of the title in the current language.
+ void Unk80475338::fn_80055428() {
+-    GScache::freeFsysCacheEntries(lbl_803FB7BC[fn_80058BA4()]);
+-    GSfsys::fn_80249890(lbl_803FB7BC[fn_80058BA4()]);
++    GScache::freeFsysCacheEntries(lbl_803FB7BC[titleLanguage()]);
++    GSfsys::fn_80249890(lbl_803FB7BC[titleLanguage()]);
+ }
+ 
+ // TODO Name: returns the name of the module. The modules of the game do not override it.

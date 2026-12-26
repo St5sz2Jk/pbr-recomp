@@ -1,0 +1,4 @@
+# Game files that do not compile for the PC yet
+src/.unsorted/801C9584.cpp
+src/.unsorted/801CA0F4.cpp
+src/.unsorted/801D8C30.cpp  # debugger support of the Wii

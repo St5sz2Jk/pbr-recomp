@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:31:25 -0500
+Subject: [PATCH] Relocate files by their load address, and pass sizes and byte
+ order of draw data
+
+---
+ src/gs/GSsceneData.cpp       | 2 +-
+ src/gs/render/8023283C.cpp   | 5 +++--
+ src/gs/render/802377BC.cpp   | 3 ++-
+ src/gs/render/GStexture.cpp  | 2 +-
+ src/gs/scene/GSlensFlare.cpp | 2 +-
+ 5 files changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/src/gs/GSsceneData.cpp b/src/gs/GSsceneData.cpp
+index a5a90459..f20ed0a5 100644
+--- a/src/gs/GSsceneData.cpp
++++ b/src/gs/GSsceneData.cpp
+@@ -26,7 +26,7 @@
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+ static inline void fixPointer(T **pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < 0x80000000) {
++    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
+         *pointer = (T *)((u32)*pointer + baseAddr);
+     }
+ }
+diff --git a/src/gs/render/8023283C.cpp b/src/gs/render/8023283C.cpp
+index c205d92a..7ee13da5 100644
+--- a/src/gs/render/8023283C.cpp
++++ b/src/gs/render/8023283C.cpp
+@@ -11,6 +11,7 @@
+ // The list that is being recorded
+ /* lbl_8063F6B8 */ static GSdisplayList *sRecording;
+ 
++extern "C" void pbr_callList(const void *list, u32 size); // PC
+ GSdisplayList::GSdisplayList() : mFlags(), _2(), mDisplayList(), mDisplayListSize(), mVertexFormat() {}
+ 
+ GSdisplayList::~GSdisplayList() {
+@@ -28,7 +29,7 @@ void GSdisplayList::fn_802328AC() {
+ 
+ void GSdisplayList::call() {
+     flush();
+-    GXCallDisplayList(mDisplayList, mDisplayListSize);
++    pbr_callList(mDisplayList, mDisplayListSize);
+ }
+ 
+ void GSdisplayList::flush() {
+@@ -51,7 +52,7 @@ void GSdisplayList::fn_80232988(GSvertexFormat *vertexFormat, void *data, u32 si
+         GXVtxFmt format = vertexFormat->mVtxFmt;
+         *command |= format;
+         u16 *counter = (u16 *)(command + 1);
+-        u16 vertexCount = *counter++;
++        u16 vertexCount = __builtin_bswap16(*counter++); // PC: the list stays big-endian
+         command = (u8 *)counter + vertexCount * _2;
+     }
+ 
+diff --git a/src/gs/render/802377BC.cpp b/src/gs/render/802377BC.cpp
+index 783ee6f6..e2b33f64 100644
+--- a/src/gs/render/802377BC.cpp
++++ b/src/gs/render/802377BC.cpp
+@@ -148,6 +148,7 @@ void GSrender::fn_80237FB4(bool hasColor, u8 textureCount, bool hasNormal) {
+     }
+ }
+ 
++extern "C" void pbr_setArray(int attr, const void *base, u32 size, u8 stride);
+ void GSrender::fn_8023801C(GSvertexFormat *format) {
+     u8 textureCount;
+     u8 colorCount;
+@@ -200,7 +201,7 @@ void GSrender::setVertexFormat(GSvertexFormat *format) {
+     if (mState->mActiveFormat != format || (format->mFlags & GS_VERTEX_UPDATE_ARRAYS) == GS_VERTEX_UPDATE_ARRAYS) {
+         array = format->mAttrArrayList;
+         while (array->mAttr != GX_VA_NULL) {
+-            GXSetArray((GXAttr)array->mAttr, array->mBasePtr, array->mStride);
++            pbr_setArray(array->mAttr, array->mBasePtr, array->mSize, array->mStride); // PC
+             mFlags |= GS_RENDER_INVALIDATE_CACHE;
+             array++;
+         }
+diff --git a/src/gs/render/GStexture.cpp b/src/gs/render/GStexture.cpp
+index 371e44d3..864365b7 100644
+--- a/src/gs/render/GStexture.cpp
++++ b/src/gs/render/GStexture.cpp
+@@ -16,7 +16,7 @@ static u16 sTileRows[4 * 640];
+ 
+ template <typename T>
+ static inline void relocate(T **pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < 0x80000000) {
++    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
+         *pointer = (T *)((u32)*pointer + baseAddr);
+     }
+ }
+diff --git a/src/gs/scene/GSlensFlare.cpp b/src/gs/scene/GSlensFlare.cpp
+index c00f2780..27d3a6dd 100644
+--- a/src/gs/scene/GSlensFlare.cpp
++++ b/src/gs/scene/GSlensFlare.cpp
+@@ -23,7 +23,7 @@
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+ static inline void fixPointer(T **pointer, u32 baseAddr) {
+-    if (baseAddr && *pointer && (u32)*pointer < 0x80000000) {
++    if (baseAddr && *pointer && (u32)*pointer < baseAddr) {
+         *pointer = (T *)((u32)*pointer + baseAddr);
+     }
+ }

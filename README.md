@@ -1,0 +1,71 @@
+# pbr-recomp
+
+A native PC port of Pokémon Battle Revolution (Wii), built from the [matching decompilation](https://github.com/pbr-ret/pbr-decomp). [Aurora](https://github.com/encounter/aurora) takes the place of the Wii's graphics hardware. It is not an emulator.
+
+**Bring your own files.** This repo contains no game data, and you will not find any here. You need your own copy of the game, European (RPBP01) or American (RPBE01).
+
+## State
+Early, but playable: the introduction, Battle Passes, menus, saving, and battles in the first colosseum, with music, effects and announcer. Higher resolutions, wide screens, 60 to 240 fps or unlimited, sharp text, anti-aliasing, speed-up button, changeable controls, mods.
+
+**Missing:** videos, everything with a network or a DS, the HOME menu, the speaker of the Wii Remote, surround sound. The other colosseums and double battles are not tested yet. Only Linux for now, 64-bit; the code keeps Windows, macOS and Android in mind, see `docs/design.md`.
+
+## How to run it
+1. **Install** git, python, clang, cmake, ninja, bubblewrap and the development files of your desktop (Vulkan, Wayland, X11, PipeWire or PulseAudio). The game window needs a Wayland session. Arch: `sudo pacman -S --needed git python clang cmake ninja bubblewrap vulkan-headers wayland-protocols libxkbcommon libxcursor libxi libxrandr libxss libpipewire`
+2. **Get the code:** `git clone https://github.com/St5sz2Jk/pbr-recomp && cd pbr-recomp`
+3. **Bring your own files:** unpack your disc image into the folder `disc`, with [dtk](https://github.com/encounter/decomp-toolkit/releases) (reads iso, wbfs, rvz and more):
+   ```
+   dtk vfs cp "your game.iso:files" disc/files
+   dtk vfs cp "your game.iso:sys" disc/sys
+   ```
+   Dolphin can do it as well: Properties, Filesystem, Extract Entire Disc.
+4. **Build:** `tools/setup.sh`, then `tools/build.sh`. The first one downloads and builds the libraries, which takes a while.
+5. **Play:** `tools/run.sh window`
+
+F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run/saves`.
+
+## Controls
+| Wii Remote | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Pointer | Mouse | Right stick |
+| A | Left button, Enter, Space | South (Xbox A) |
+| B | Right button, Backspace | East (Xbox B) |
+| + Control Pad | Arrows, WASD | D-pad, left stick |
+| 1, 2 | 1, 2 | West, North |
+| +, - | +, - | Start, Back |
+| Speed-up | Tab | Right shoulder, right trigger |
+| Settings | F1, Escape | Press the left stick |
+
+They can be changed in the settings.
+
+## Settings
+All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`:
+
+| Setting | First value | |
+|---|---|---|
+| `resolution` | 0 | 0 = as large as the window, else times 640x480 (3 = 1920x1440) |
+| `aspect` | 0 | 0 = like the window, else 100 times width / height: 133, 160, 178, 239, 356. A wide picture shows more at the sides |
+| `fps` | 60 | 60, 120, 144, 180, 240 or any other up to 480; 0 = unlimited (then without vsync). Models, cameras and effects move more smoothly; menus and the game itself stay at 60 steps per second |
+| `antialiasing` | 4 | 1 = off, 4 = on |
+| `sharp_textures` | 16 | 1 to 16 |
+| `sharp_text` | 1 | 1 = text in the resolution of the picture, 0 = the letters of the Wii |
+| `fullscreen` | 0 | |
+| `vsync` | 1 | |
+| `fps_counter` | 0 | 1 = shows the pictures per second in the corner |
+| `speedup` | 3 | How many times faster with the speed-up button, 2 to 10. The sound keeps its speed |
+| `speedup_hold` | 1 | 1 = as long as the button is held, 0 = each press switches it |
+
+## Mods
+Put the folder of a mod into `mods`, switch it on in the menu (F1, page Mods), and start the game again.
+
+    mods/My mod/mod.ini          name, author, version, description (each "name = text"; the file is optional)
+    mods/My mod/files/...        the same layout as the files of the disc
+
+A file in `files` is used in place of the disc's file with the same path. If two mods change the same file, the lower one in the list wins. Nothing in a mod is ever run as a program.
+
+## Working on it
+See `docs/development.md` for the layout, the tools and the tests, and `docs/design.md` for decisions and traps. Help is welcome.
+
+## Credits
+The people of [pbr-decomp](https://github.com/pbr-ret/pbr-decomp), and [Aurora](https://github.com/encounter/aurora) by Luke Street and contributors (MIT). The font is Roboto (Apache License 2.0). The code of this repo is [CC0](LICENSE), like the decompilation; the patch for Aurora is under Aurora's MIT license.
+
+Not affiliated with Nintendo, Creatures, GAME FREAK, Genius Sonority or The Pokémon Company. Much of the code was written with the help of AI.

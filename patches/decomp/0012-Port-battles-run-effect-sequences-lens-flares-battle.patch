@@ -1,0 +1,309 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 19:39:28 -0500
+Subject: [PATCH] Port: battles run: effect sequences, lens flares, battle
+ scripts and messages in the PC's byte order
+
+---
+ include/.unsorted/80048728.hpp      | 45 +++++++++++++++--------------
+ include/gs/scene/GSlensFlare.hpp    |  3 +-
+ src/.unsorted/8016EFCC.cpp          |  7 +++++
+ src/.unsorted/802B2D18.cpp          | 13 +++++++++
+ src/ds/battle/battle_controller.cpp | 10 +++++--
+ src/ds/battle/battle_lib.cpp        |  5 ++++
+ src/gs/scene/GSlensFlare.cpp        |  4 +--
+ 7 files changed, 60 insertions(+), 27 deletions(-)
+
+diff --git a/include/.unsorted/80048728.hpp b/include/.unsorted/80048728.hpp
+index b47506e4..66cdeee4 100644
+--- a/include/.unsorted/80048728.hpp
++++ b/include/.unsorted/80048728.hpp
+@@ -2,6 +2,7 @@
+ 
+ #include "gs/GScolor.hpp"
+ #include "gs/GSmath.hpp"
++#include "pc/file_data.hpp"
+ 
+ #include <revolution/types.h>
+ 
+@@ -58,11 +59,11 @@ struct Unk80048B54 {
+     /* 0x10 */ f32 _10;
+     /* 0x14 */ f32 _14;
+     /* 0x18 */ s32 _18;
+-    /* 0x1C */ Unk80048B54 *_1c;
+-    /* 0x20 */ Unk80048B54 *_20; // next node
+-    /* 0x24 */ void *_24;
+-    /* 0x28 */ Unk80048B54 *_28; // first child
+-    /* 0x2C */ char *_2c;        // name
++    /* 0x1C */ Unk80048B54 *FILE_PTR _1c;
++    /* 0x20 */ Unk80048B54 *FILE_PTR _20; // next node
++    /* 0x24 */ void *FILE_PTR _24;
++    /* 0x28 */ Unk80048B54 *FILE_PTR _28; // first child
++    /* 0x2C */ char *FILE_PTR _2c;        // name
+     /* 0x30 */ u8 _unk30[0x8];
+ };
+ 
+@@ -75,16 +76,16 @@ struct Unk80048D9C {
+     /* 0x04 */ u8 _04; // index of the animation
+     /* 0x05 */ u8 _05; // type of the animation, see GSobject::startAnimation
+     /* 0x06 */ u8 _unk06[0x6];
+-    /* 0x0C */ GSsceneData *_0c;
+-    /* 0x10 */ GSsceneData *_10; // _0c once its pointers are set up
++    /* 0x0C */ GSsceneData *FILE_PTR _0c;
++    /* 0x10 */ GSsceneData *FILE_PTR _10; // _0c once its pointers are set up
+ };
+ 
+ // Data after an EFT_SEQ_NODE_PARTICLE.
+ // size: >= 0x10
+ struct Unk80048E04 {
+     /* 0x00 */ u8 _unk00[0x8];
+-    /* 0x08 */ void *_08;
+-    /* 0x0C */ void *_0c; // what fn_80206D8C makes of _08
++    /* 0x08 */ void *FILE_PTR _08;
++    /* 0x0C */ void *FILE_PTR _0c; // what fn_80206D8C makes of _08
+ };
+ 
+ // Data of PROGRAM_EFFECT_FILTER, read by fn_8004B2F0.
+@@ -176,8 +177,8 @@ struct Unk8004C4D4 {
+     /* 0x08 */ GSvec2 _08;
+     /* 0x10 */ GScolor<u8> _10;
+     /* 0x14 */ u8 _unk14[0x4];
+-    /* 0x18 */ void *_18;
+-    /* 0x1C */ GStexture *_1c; // made from _18
++    /* 0x18 */ void *FILE_PTR _18;
++    /* 0x1C */ GStexture *FILE_PTR _1c; // made from _18
+ };
+ 
+ // Data of PROGRAM_EFFECT_DECAL, read by the function at 0x8004CC2C.
+@@ -188,8 +189,8 @@ struct Unk8004CC2C {
+     /* 0x04 */ u8 _unk04[0x14];
+     /* 0x18 */ GSvec2 _18; // size, or scale of the texture coordinates when projected
+     /* 0x20 */ u8 _unk20[0x8];
+-    /* 0x28 */ void *_28;
+-    /* 0x2C */ GStexture *_2c; // made from _28
++    /* 0x28 */ void *FILE_PTR _28;
++    /* 0x2C */ GStexture *FILE_PTR _2c; // made from _28
+ };
+ 
+ // Data of PROGRAM_EFFECT_PROJECTION, read by the function at 0x8004D2F4.
+@@ -201,8 +202,8 @@ struct Unk8004D2F4 {
+     /* 0x10 */ GSvec2 _10; // scroll speed
+     /* 0x18 */ f32 _18;    // time at which the fade out starts
+     /* 0x1C */ u8 _unk1c[0x4];
+-    /* 0x20 */ void *_20;
+-    /* 0x24 */ GStexture *_24; // made from _20
++    /* 0x20 */ void *FILE_PTR _20;
++    /* 0x24 */ GStexture *FILE_PTR _24; // made from _20
+ };
+ 
+ // Data after an EFT_SEQ_NODE_PROGRAM, followed by the data of its effect.
+@@ -224,7 +225,7 @@ struct Unk80048FC0 {
+     /* 0x00 */ u8 _unk00[0x4];
+     /* 0x04 */ s32 _04; // number of the node "attach_glf"
+     /* 0x08 */ u8 _unk08[0x4];
+-    /* 0x0C */ _UnkLensFlareData_1 *_0c;
++    /* 0x0C */ _UnkLensFlareData_1 *FILE_PTR _0c;
+     /* 0x10 */ s32 _10; // GSlensFlare handle
+ };
+ 
+@@ -253,10 +254,10 @@ struct Unk8004879C {
+     /* 0x04 */ u8 _unk04[0x1];
+     /* 0x05 */ u8 _05; // which animation of the pokemon
+     /* 0x06 */ u8 _unk06[0x2];
+-    /* 0x08 */ Unk8004879C *_08; // previous track
+-    /* 0x0C */ Unk8004879C *_0c; // next track
+-    /* 0x10 */ Unk80048B54 *_10; // first node
+-    /* 0x14 */ void *_14;
++    /* 0x08 */ Unk8004879C *FILE_PTR _08; // previous track
++    /* 0x0C */ Unk8004879C *FILE_PTR _0c; // next track
++    /* 0x10 */ Unk80048B54 *FILE_PTR _10; // first node
++    /* 0x14 */ void *FILE_PTR _14;
+     /* 0x18 */ f32 _18; // time at which the track starts
+     /* 0x1C */ u8 _unk1c[0x4];
+ };
+@@ -289,9 +290,9 @@ public:
+ 
+     // Turns an offset of the file into a pointer.
+     template <typename T>
+-    void fixPointer(T **pointer) {
++    void fixPointer(T *FILE_PTR *pointer) {
+         if (*pointer != NULL) {
+-            *pointer = (T *)((u8 *)_04 + (u32)*pointer);
++            *pointer = (T *FILE_PTR)((u8 *)_04 + (u32)*pointer);
+         }
+     }
+ 
+diff --git a/include/gs/scene/GSlensFlare.hpp b/include/gs/scene/GSlensFlare.hpp
+index 33e7806f..79500a1d 100644
+--- a/include/gs/scene/GSlensFlare.hpp
++++ b/include/gs/scene/GSlensFlare.hpp
+@@ -3,6 +3,7 @@
+ #include "gs/GSmath.hpp"
+ #include "gs/render/GSrenderModule.hpp"
+ #include "gs/scene/GShierMemObject.hpp"
++#include "pc/file_data.hpp"
+ 
+ #include <revolution.h>
+ 
+@@ -45,7 +46,7 @@ struct _UnkLensFlareData_2 {
+ // Size: 0x8
+ struct _UnkLensFlareData_3 {
+     /* 0x0 */ u16 mIndex;
+-    /* 0x4 */ void *mTexture;
++    /* 0x4 */ void *FILE_PTR mTexture;
+ };
+ 
+ // Lens flare file data
+diff --git a/src/.unsorted/8016EFCC.cpp b/src/.unsorted/8016EFCC.cpp
+index c13356bd..3a997636 100644
+--- a/src/.unsorted/8016EFCC.cpp
++++ b/src/.unsorted/8016EFCC.cpp
+@@ -69,6 +69,10 @@ Unk8016EFCC::Unk8016EFCC() {
+     mSlotCount = 1;
+ }
+ 
++#ifdef PBR_PC
++void pbr_convertBattleScripts(void *file, u32 size);
++#endif
++
+ // TODO Name: loads an archive. Returns TRUE when it fails.
+ BOOL Unk8016EFCC::fn_8016EFD8(s32 narcId, const char *folder, const char *fileName) {
+     if (mSlotCount >= SLOTS_MAX) {
+@@ -87,6 +91,9 @@ BOOL Unk8016EFCC::fn_8016EFD8(s32 narcId, const char *folder, const char *fileNa
+     if (file == NULL) {
+         return TRUE;
+     }
++#ifdef PBR_PC
++    pbr_convertBattleScripts(file, fileSize);
++#endif
+ 
+     if (file->signature != 'CRAN' || file->byteOrderMark != 0xFFFE || file->version != 0x100) {
+         GSmem::free(file);
+diff --git a/src/.unsorted/802B2D18.cpp b/src/.unsorted/802B2D18.cpp
+index 6d1a6cd1..44a2f1bd 100644
+--- a/src/.unsorted/802B2D18.cpp
++++ b/src/.unsorted/802B2D18.cpp
+@@ -118,6 +118,9 @@ void fn_802B3034(s32 chan, s32 result) {
+ 
+ // TODO Writes the game information, then the game data.
+ s32 fn_802B306C(s32 chan, void *data, u16 length, u16 offset, WPADCallback callback) {
++#ifdef PBR_PC
++    return WPAD_ERR_NO_CONTROLLER; // a gamepad has no memory
++#else
+     BOOL enabled;
+     WPADCB *wpdcb = _wpdcb[chan];
+     BOOL handshakeFinished;
+@@ -199,10 +202,14 @@ s32 fn_802B306C(s32 chan, void *data, u16 length, u16 offset, WPADCallback callb
+         callback(chan, status);
+     }
+     return status;
++#endif
+ }
+ 
+ // TODO Reads the game data, if this game wrote it.
+ s32 fn_802B341C(s32 chan, void *data, u16 length, u16 offset, WPADCallback callback) {
++#ifdef PBR_PC
++    return WPAD_ERR_NO_CONTROLLER; // a gamepad has no memory
++#else
+     WPADCB *wpdcb = _wpdcb[chan];
+     BOOL enabled;
+     BOOL handshakeFinished;
+@@ -236,6 +243,7 @@ s32 fn_802B341C(s32 chan, void *data, u16 length, u16 offset, WPADCallback callb
+         callback(chan, status);
+     }
+     return status;
++#endif
+ }
+ 
+ s32 WPADReadMemoryAsync(s32 chan, void *data, u16 length, u32 address, WPADCallback callback) {
+@@ -291,6 +299,10 @@ s32 fn_802B363C(s32 chan, void *data, u16 length, u32 address, WPADCallback call
+ 
+ // TODO Returns the title in the game information of the remote.
+ s32 fn_802B3708(s32 chan, u16 **title) {
++#ifdef PBR_PC
++    *title = NULL; // a gamepad has no memory
++    return WPAD_ERR_INVALID;
++#else
+     WPADCB *wpdcb = _wpdcb[chan];
+     BOOL enabled;
+     s32 status;
+@@ -305,6 +317,7 @@ s32 fn_802B3708(s32 chan, u16 **title) {
+     OSRestoreInterrupts(enabled);
+ 
+     return status;
++#endif
+ }
+ 
+ // TODO Sets the title that fn_802B306C writes.
+diff --git a/src/ds/battle/battle_controller.cpp b/src/ds/battle/battle_controller.cpp
+index 611bbd97..36a4e5c7 100644
+--- a/src/ds/battle/battle_controller.cpp
++++ b/src/ds/battle/battle_controller.cpp
+@@ -19,8 +19,14 @@ static void PartyGaugeData_New(
+     BattleSystem *battleSys, BattleContext *battleCtx, PartyGaugeData *partyGauge, int command, int battler);
+ 
+ // The commands sent as an int are read back as their first byte, as on the DS: the game stores them little-endian.
++#ifdef PBR_PC
++#define SWAP_BYTES_32(value) (value)
++#define MESSAGE_SIZE(info) ((info)[2] | ((info)[3] << 8))
++#else
+ #define SWAP_BYTES_32(value)                                                                                           \
+     ((((value) & 0xFF) << 24) | (((value) & 0xFF00) << 8) | (((value) & 0xFF0000) >> 8) | (((u32)(value) >> 24) & 0xFF))
++#define MESSAGE_SIZE(info) ((info)[3] | ((info)[2] << 8))
++#endif
+ 
+ static inline BOOL BattleController_RecvLocalMessage(BattleSystem *battleSys, void *message) {
+     u8 *src = (u8 *)message;
+@@ -32,7 +38,7 @@ static inline BOOL BattleController_RecvLocalMessage(BattleSystem *battleSys, vo
+ 
+     recipient = src[0];
+     battler = src[1];
+-    size = src[3] | (src[2] << 8);
++    size = MESSAGE_SIZE(src);
+ 
+     src += sizeof(BattleMessageInfo);
+ 
+@@ -88,7 +94,7 @@ void BattleController_TryRecvLocalMessage(BattleSystem *battleSys) {
+     }
+ 
+     if (BattleController_RecvLocalMessage(battleSys, (void *)&src[readIndex[0]]) == TRUE) {
+-        size = sizeof(BattleMessageInfo) + (src[readIndex[0] + 3] | (src[readIndex[0] + 2] << 8));
++        size = sizeof(BattleMessageInfo) + MESSAGE_SIZE(src + readIndex[0]);
+         readIndex[0] += size;
+     }
+ }
+diff --git a/src/ds/battle/battle_lib.cpp b/src/ds/battle/battle_lib.cpp
+index 77fc9a47..54ebea7a 100644
+--- a/src/ds/battle/battle_lib.cpp
++++ b/src/ds/battle/battle_lib.cpp
+@@ -493,9 +493,14 @@ int BattleMon_Get(BattleContext *battleCtx, int battler, enum BattleMonParam par
+ 
+ void BattleMon_Set(BattleContext *battleCtx, int battler, enum BattleMonParam paramID, const void *buf) {
+     BattleMon *mon = &battleCtx->battleMons[battler];
++#ifdef PBR_PC
++    const u16 *buf16 = (const u16 *)buf;
++    const u8 *buf8 = (const u8 *)buf;
++#else
+     // Values come as big-endian 32-bit words: narrower fields read their low bytes.
+     const u16 *buf16 = (const u16 *)buf + 1;
+     const u8 *buf8 = (const u8 *)buf + 3;
++#endif
+ 
+     switch (paramID) {
+         case BATTLEMON_SPECIES:          mon->species = *buf16; break;
+diff --git a/src/gs/scene/GSlensFlare.cpp b/src/gs/scene/GSlensFlare.cpp
+index c5764937..4ed1012f 100644
+--- a/src/gs/scene/GSlensFlare.cpp
++++ b/src/gs/scene/GSlensFlare.cpp
+@@ -22,9 +22,9 @@
+ 
+ // TODO(samm) #define the start of logical memory somewhere
+ template <typename T>
+-static inline void fixPointer(T **pointer, u32 baseAddr) {
++static inline void fixPointer(T *FILE_PTR *pointer, u32 baseAddr) {
+     if (baseAddr && *pointer && !FILE_IS_ADDRESS(*pointer)) {
+-        *pointer = (T *)((u32)*pointer + baseAddr);
++        *pointer = (T *FILE_PTR)((u32)*pointer + baseAddr);
+     }
+ }
+ 
