@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 08:48:40 -0500
+Subject: [PATCH] Port: no division by 0 when an opponent has no random move to
+ choose
+
+---
+ src/.unsorted/80177C24.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/.unsorted/80177C24.cpp b/src/.unsorted/80177C24.cpp
+index e576d187..5f3d8015 100644
+--- a/src/.unsorted/80177C24.cpp
++++ b/src/.unsorted/80177C24.cpp
+@@ -544,7 +544,13 @@ u16 Battle::fn_80178A00(Pokemon *mon, s32 rank, u16 *knownMoves, s32 kind, BOOL
+         }
+     }
+     u16 result = MOVE_NONE;
++#ifdef PBR_PC
++    // Without such a move the console divides by 0 and goes on, a PC stops
++    s32 index = _A0.random();
++    index = moves->_0 != 0 ? index % moves->_0 : 0;
++#else
+     s32 index = _A0.random() % moves->_0;
++#endif
+     for (s32 i = 0; i < moves->_0; i++) {
+         BOOL known = FALSE;
+         result = moves->_4[index];
