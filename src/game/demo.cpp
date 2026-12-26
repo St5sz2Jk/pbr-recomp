@@ -55,7 +55,9 @@ static void loadModel(const char *path) {
     GSrender::sInstance->setClearColor(120, 170, 205, 255);
     demo_log("model loaded, nodes", o->mNodeCount); demo_log("joints", o->mJointCount); demo_log("meshes", o->mMeshCount);
     demo_log("animations", d->mObjectList[0]->mAnimCount);
-    o->startAnimation(demo_env("ANIM", 0), GS_ANIM_TYPE_CYCLE, 0.f, 1.f, false, false, false);
+    int first = demo_env("ANIM", 0); // those named tx_ only move the eyes
+    while (first + 1 < d->mObjectList[0]->mAnimCount && !strncmp(d->mObjectList[0]->mAnimList[first].mName, "tx_", 3)) first++;
+    o->startAnimation(first, GS_ANIM_TYPE_CYCLE, 0.f, 1.f, false, false, false);
     GXColor white = {255, 255, 255, 255};
     GSlight *light = new GSlight(GS_LIGHT_NODE_DIRECTIONAL, TRUE, TRUE, white);
     light->_104 |= 1; // on
