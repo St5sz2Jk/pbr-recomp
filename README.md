@@ -65,7 +65,7 @@ A file in `files` is used in place of the disc's file with the same path. If two
 A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so`. The menu says so for each mod that does. Such code can do whatever a program can, so only switch on mods from people you trust. How to write one is in `docs/mods.md`.
 
 **Mods to try**
-- [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor): your own teams in your Battle Passes or the Rental Passes, with a page in the menu for Pokémon, forms, moves, abilities, items, natures, IVs and EVs.
+- [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor): your own teams in your Battle Passes or the Rental Passes, with a page in the menu for Pokémon, forms, moves, abilities, items, natures, IVs and EVs. It also edits the Pokémon in the boxes of your save.
 
 ## Working on it
 See `docs/development.md` for the layout, the tools and the tests, and `docs/design.md` for decisions and traps. Help is welcome.

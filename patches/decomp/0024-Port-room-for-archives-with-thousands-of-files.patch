@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 21:19:01 -0500
+Subject: [PATCH] Port: room for archives with thousands of files
+
+---
+ src/gs/fsys/GSfsysMem.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/gs/fsys/GSfsysMem.cpp b/src/gs/fsys/GSfsysMem.cpp
+index f8a26b7c..42b65676 100644
+--- a/src/gs/fsys/GSfsysMem.cpp
++++ b/src/gs/fsys/GSfsysMem.cpp
+@@ -7,7 +7,11 @@
+ #include <revolution/os.h>
+ 
+ 
++#ifdef PBR_PC
++#define DATA_HEAP_SIZE 0x200000 // mods may add thousands of files to an archive
++#else
+ #define DATA_HEAP_SIZE 0x50000
++#endif
+ 
+ /* lbl_8063F7C8 */ static MEMHeapHandle sFsysDataHeap;
+ 

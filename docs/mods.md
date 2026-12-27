@@ -12,6 +12,8 @@ The code is a shared library. The game loads that of every mod that is on when i
 - `on_rental_team`: the game has just made the team of a rental pass, and you may change it.
 - `on_passes`: the Battle Passes were loaded, or are about to be written to the save file. Take out of that copy what must not stay in the player's save.
 
+Pokémon with a species, move, item or ability that the game does not have (the mod that adds it is off) are taken out of the boxes and passes when a save is loaded, and go back into the save file unchanged (`src/game/storage_guard.cpp`).
+
 On Linux and macOS a mod can also call the functions of the game itself and use its variables, by the names of the decompilation: the program exports them. Those names change when the decompilation learns better ones, so expect to build again after an update. Compile the parts that use the headers of the game with the flags in `tools/game-flags.txt`, and rename their symbols with `tools/rename-symbols.txt`. Windows has no such export yet.
 
 The [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor) uses all of this, and its `build.sh` is a good start. If the code cannot be loaded, the game starts without it and says why in the terminal.

@@ -9,4 +9,10 @@ int pbr_rentalTeamChanged(int pass) { return sChanged[pass]; }
 struct Unk80058EA0;
 static void (*sPasses)(int kind, void *records, int saveSlot);
 extern "C" void pbr_on_passes(void (*f)(int kind, void *records, int saveSlot)) { sPasses = f; }
-void pbr_passes(int kind, Unk80058EA0 *records, int saveSlot) { if (sPasses) sPasses(kind, records, saveSlot); }
+void pbr_hideStrange(Unk80058EA0 *records, int saveSlot); // storage_guard.cpp
+void pbr_showStrange(Unk80058EA0 *records, int saveSlot);
+void pbr_passes(int kind, Unk80058EA0 *records, int saveSlot) {
+    if (kind == 0) pbr_hideStrange(records, saveSlot);
+    if (sPasses) sPasses(kind, records, saveSlot);
+    if (kind == 1) pbr_showStrange(records, saveSlot);
+}
