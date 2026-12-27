@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 02:00:09 -0500
+Subject: [PATCH] Port: room for the skeletons of four large Pokemon
+
+---
+ src/main.cpp | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index 95227ad6..ac1a4057 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -169,8 +169,13 @@ int main(void) {
+     var1 = (u8 *)OSGetMEM1ArenaLo();
+     var2 = (u8 *)OSGetMEM1ArenaHi();
+     var3 = var2 - var1;
+-    if (var3 > 0x100000) {
+-        var3 = 0x100000;
++#ifdef PBR_PC
++    const u32 most = 0x800000; // the parts of the skeletons are larger here, and 1 MB was tight on the Wii already
++#else
++    const u32 most = 0x100000;
++#endif
++    if (var3 > most) {
++        var3 = most;
+     }
+     gGameHeap = GSmem::createHeap(var1, var3, MEM_HEAP_OPT_THREAD_SAFE);
+     OSSetMEM1ArenaLo(var1 + var3);
