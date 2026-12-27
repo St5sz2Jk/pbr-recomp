@@ -66,6 +66,9 @@ A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so`. The 
 
 **Mods to try**
 - [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor): your own teams in your Battle Passes or the Rental Passes, with a page in the menu for Pokémon, forms, moves, abilities, items, natures, IVs and EVs. It also edits the Pokémon in the boxes of your save.
+- [Newer models](https://github.com/St5sz2Jk/pbr-recomp-newer-models): the Pokémon of the game with the models and motions of Pokémon Ultra Sun. A program makes this mod on your computer, from your own copies of both games; how to do that is explained there.
+
+**In the works:** a mod that adds the newer Pokémon, from the fifth generation on.
 
 ## Working on it
 See `docs/development.md` for the layout, the tools and the tests, and `docs/design.md` for decisions and traps. Help is welcome.
