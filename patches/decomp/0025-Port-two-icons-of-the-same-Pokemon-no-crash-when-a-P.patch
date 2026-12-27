@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 00:06:33 -0500
+Subject: [PATCH] Port: two icons of the same Pokemon, no crash when a Pokemon
+ faints
+
+---
+ src/.unsorted/8005B4A4.cpp | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/.unsorted/8005B4A4.cpp b/src/.unsorted/8005B4A4.cpp
+index 4adc62f5..6435559b 100644
+--- a/src/.unsorted/8005B4A4.cpp
++++ b/src/.unsorted/8005B4A4.cpp
+@@ -237,6 +237,17 @@ static void fn_8005BC90(u32, u32, u32 fileCount) {
+     lbl_80478178.fn_8005BC54(fileCount);
+ }
+ 
++#ifdef PBR_PC
++static BOOL isAskedFor(const u32 *fileIds, u32 count, u32 fileId) {
++    for (u32 i = 0; i < count; i++) {
++        if (fileIds[i] == fileId) {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++#endif
++
+ // TODO Name: loads the icons that were asked for, and makes the textures of the loaded ones.
+ void Unk80478178::fn_8005BCA0() {
+     BOOL isDone = FALSE;
+@@ -283,6 +294,11 @@ void Unk80478178::fn_8005BCA0() {
+                         }
+                         break;
+                 }
++#ifdef PBR_PC
++                if (isAskedFor(mCacheA.mFileIds, mCacheA.mFileCount, mCacheA.mEntries[i].mFileId)) {
++                    break; // twice at once and the file is converted twice: this one comes with the next load
++                }
++#endif
+                 mCacheA.mFileIds[mCacheA.mFileCount] = mCacheA.mEntries[i].mFileId;
+                 mCacheA.mFileEntries[mCacheA.mFileCount] = i;
+                 mCacheA.mFileCount++;
+@@ -520,6 +536,11 @@ void Unk80478178::fn_8005C5DC() {
+                         }
+                         break;
+                 }
++#ifdef PBR_PC
++                if (isAskedFor(mCacheB.mFileIds, mCacheB.mFileCount, mCacheB.mEntries[i].mFileId)) {
++                    break; // twice at once and the file is converted twice: this one comes with the next load
++                }
++#endif
+                 mCacheB.mFileIds[mCacheB.mFileCount] = mCacheB.mEntries[i].mFileId;
+                 mCacheB.mFileEntries[mCacheB.mFileCount] = i;
+                 mCacheB.mFileCount++;
