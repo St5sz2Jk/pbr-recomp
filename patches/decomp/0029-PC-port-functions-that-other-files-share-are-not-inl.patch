@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 18:04:14 -0500
+Subject: [PATCH] PC port: functions that other files share are not inline, so
+ that an optimised build keeps them
+
+---
+ src/.unsorted/800AA470.cpp |  9 ++++++++-
+ src/.unsorted/800C5968.cpp | 15 +++++++++++----
+ 2 files changed, 19 insertions(+), 5 deletions(-)
+
+diff --git a/src/.unsorted/800AA470.cpp b/src/.unsorted/800AA470.cpp
+index 8b966e3b..2547fea8 100644
+--- a/src/.unsorted/800AA470.cpp
++++ b/src/.unsorted/800AA470.cpp
+@@ -7195,8 +7195,15 @@ void fn_800B94C8(s16 handle, Unk802540F8 *element, u16 arg2, u16 arg3) {
+     }
+ }
+ 
++#ifdef PBR_PC
++// Other files call these functions too, and an optimising compiler leaves no copy of an inline one
++#define SHARED_INLINE
++#else
++#define SHARED_INLINE inline
++#endif
++
+ // TODO Writes the position of a vertex. The first argument suggests an inline member of GSrender.
+-inline void fn_800B98FC(GSrender *render, f32 x, f32 y) {
++SHARED_INLINE void fn_800B98FC(GSrender *render, f32 x, f32 y) {
+     GXPosition2f32(x, y);
+ }
+ 
+diff --git a/src/.unsorted/800C5968.cpp b/src/.unsorted/800C5968.cpp
+index c57e792b..6aef56aa 100644
+--- a/src/.unsorted/800C5968.cpp
++++ b/src/.unsorted/800C5968.cpp
+@@ -38,6 +38,13 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC
++// Other files call these functions too, and an optimising compiler leaves no copy of an inline one
++#define SHARED_INLINE
++#else
++#define SHARED_INLINE inline
++#endif
++
+ /* 0x80416AB8 */ Unk802540F8_38 lbl_80416AB8[5] = {
+     {150.f, 491.f, 491.f, 150.f, 134.f, 134.f, 347.f, 347.f}
+ };
+@@ -54,7 +61,7 @@
+ // TODO Replace with proper imports: these are methods of GSrender.
+ 
+ // TODO Replace with GSrender::setEfbUpdate once it is not const in the gs header.
+-inline void fn_800D642C(GSrender *render, bool colorEnable, bool alphaEnable, bool zEnable) {
++SHARED_INLINE void fn_800D642C(GSrender *render, bool colorEnable, bool alphaEnable, bool zEnable) {
+     if (colorEnable) {
+         render->getState()->mCurr.mColorUpdateEnable = GX_TRUE;
+     } else {
+@@ -76,19 +83,19 @@ inline void fn_800D642C(GSrender *render, bool colorEnable, bool alphaEnable, bo
+ 
+ // TODO Replace with s16tof32, u16tof32 and f32tou16 once they are not static in the gs header: 800E4234 calls the
+ // copies of this unit, so they are weak.
+-inline f32 fn_800D64BC(s16 value) {
++SHARED_INLINE f32 fn_800D64BC(s16 value) {
+     f32 ret;
+     OSs16tof32(&value, &ret);
+     return ret;
+ }
+ 
+-inline f32 fn_800D64D0(u16 value) {
++SHARED_INLINE f32 fn_800D64D0(u16 value) {
+     f32 ret;
+     OSu16tof32(&value, &ret);
+     return ret;
+ }
+ 
+-inline u16 fn_800D64E4(f32 value) {
++SHARED_INLINE u16 fn_800D64E4(f32 value) {
+     u16 ret;
+     OSf32tou16(&value, &ret);
+     return ret;

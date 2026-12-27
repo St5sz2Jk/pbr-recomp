@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 17:41:53 -0500
+Subject: [PATCH] PC port: room for only two pages of a comment, more were
+ written over other variables
+
+---
+ src/.unsorted/8002DE2C.cpp | 21 +++++++++++++++------
+ 1 file changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/src/.unsorted/8002DE2C.cpp b/src/.unsorted/8002DE2C.cpp
+index cb95a69d..8d552c22 100644
+--- a/src/.unsorted/8002DE2C.cpp
++++ b/src/.unsorted/8002DE2C.cpp
+@@ -479,6 +479,15 @@ BOOL fn_8002DE7C(AppScript *script, s32 command, Unk8022DD34 *args, Unk8022DD34
+     return TRUE;
+ }
+ 
++#ifdef PBR_PC
++// There is only room for two pages; the original writes on behind them if a text has more
++#define ADD_PAGE(length) (pages < 2 ? (void)fn_80177080(lbl_80474F38[pages], buffer, length) : (void)0, pages++)
++#define PAGES(pages) (pages > 2 ? 2 : pages)
++#else
++#define ADD_PAGE(length) fn_80177080(lbl_80474F38[pages++], buffer, length)
++#define PAGES(pages) pages
++#endif
++
+ // TODO Name; splits the text into the pages of lbl_80474F38 and returns how many it filled; length receives the number
+ // of characters of the last page that another one follows, with its end mark; arg1 is not used
+ s32 fn_8002FC80(const u16 *text, s32 arg1, s32 *length) {
+@@ -510,7 +519,7 @@ s32 fn_8002FC80(const u16 *text, s32 arg1, s32 *length) {
+             u16 character = *p;
+             if (character == 0x1FF || character == 0x200) {
+                 buffer[count++] = 0xFFFF;
+-                fn_80177080(lbl_80474F38[pages++], buffer, count);
++                ADD_PAGE(count);
+                 *length = count;
+                 count = 0;
+                 if (p[1] == 0xE000) {
+@@ -525,9 +534,9 @@ s32 fn_8002FC80(const u16 *text, s32 arg1, s32 *length) {
+                 buffer[count++] = 1;
+             }
+             buffer[count] = 0xFFFF;
+-            fn_80177080(lbl_80474F38[pages++], buffer, count + 1);
++            ADD_PAGE(count + 1);
+         }
+-        return pages;
++        return PAGES(pages);
+     }
+ 
+     for (p = text; *p != 0xFFFF; p++) {
+@@ -562,7 +571,7 @@ s32 fn_8002FC80(const u16 *text, s32 arg1, s32 *length) {
+                 }
+                 if (character == 0xE000) {
+                     buffer[count++] = 0xFFFF;
+-                    fn_80177080(lbl_80474F38[pages++], buffer, count);
++                    ADD_PAGE(count);
+                     *length = count;
+                     count = 0;
+                     column = 0;
+@@ -577,8 +586,8 @@ s32 fn_8002FC80(const u16 *text, s32 arg1, s32 *length) {
+         }
+     }
+     buffer[count] = 0xFFFF;
+-    fn_80177080(lbl_80474F38[pages++], buffer, count + 1);
+-    return pages;
++    ADD_PAGE(count + 1);
++    return PAGES(pages);
+ }
+ 
+ // TODO Name; shows the second page of the text once the first one is gone

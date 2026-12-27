@@ -1,4 +1,4 @@
--m64 -fms-extensions -fno-pic -O0 -g -w -nostdinc
+-m64 -fms-extensions -fno-pic -O2 -fno-strict-aliasing -fwrapv -fno-strict-return -fno-delete-null-pointer-checks -fno-strict-overflow -ffp-contract=off -ftrivial-auto-var-init=zero -g -w -nostdinc
 -fno-strict-aliasing -fwrapv -fno-builtin -fno-access-control -ffunction-sections -fdata-sections
 -ferror-limit=0 -fno-color-diagnostics
 -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-error=address-of-temporary
