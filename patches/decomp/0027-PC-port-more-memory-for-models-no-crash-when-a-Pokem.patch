@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 16:55:52 -0500
+Subject: [PATCH] PC port: more memory for models, no crash when a Pokemon
+ switches out by a move after the first foe fainted
+
+---
+ src/ds/battle/battle_controller.cpp | 5 +++++
+ src/main.cpp                        | 9 +++++++--
+ 2 files changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/src/ds/battle/battle_controller.cpp b/src/ds/battle/battle_controller.cpp
+index 36a4e5c7..33f036c7 100644
+--- a/src/ds/battle/battle_controller.cpp
++++ b/src/ds/battle/battle_controller.cpp
+@@ -985,6 +985,11 @@ void BattleController_EmitRecallMessage(BattleSystem *battleSys, BattleContext *
+ 
+     message.command = BATTLE_COMMAND_PRINT_RECALL_MESSAGE;
+     message.partySlot = partySlot;
++#ifdef PBR_PC
++    if (battleCtx->hpTemp == 0) { // it has fainted already; the Wii goes on after a division by 0
++        message.hpPercent = 0;
++    } else
++#endif
+     message.hpPercent = (battleCtx->hpTemp - battleCtx->battleMons[1].curHP) * 100 / battleCtx->hpTemp;
+ 
+     SendMessage(battleSys, COMM_RECIPIENT_CLIENT, battler, &message, sizeof(RecallMsgMessage));
+diff --git a/src/main.cpp b/src/main.cpp
+index ac1a4057..24df0586 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -160,8 +160,13 @@ int main(void) {
+     var1 = (u8 *)OSGetMEM1ArenaLo();
+     var2 = (u8 *)OSGetMEM1ArenaHi();
+     var3 = var2 - var1 - 0x100000;
+-    if (var3 > 0x1500000) {
+-        var3 = 0x1500000;
++#ifdef PBR_PC
++    const u32 room = 0x8000000; // models of mods are larger than those of the Wii, whose 21 MB were too little for four of them
++#else
++    const u32 room = 0x1500000;
++#endif
++    if (var3 > room) {
++        var3 = room;
+     }
+     gUnkHeap1 = GSmem::createHeap(var1, var3, MEM_HEAP_OPT_THREAD_SAFE);
+     OSSetMEM1ArenaLo(var1 + var3);

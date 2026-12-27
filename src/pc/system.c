@@ -43,9 +43,9 @@ J(PSVECAdd, C_VECAdd) J(PSVECSubtract, C_VECSubtract) J(PSVECScale, C_VECScale) 
 J(_Z5__absi, __abs)
 J(PSQUATInverse, C_QUATInverse) J(PSQUATMultiply, C_QUATMultiply)
 
-// The two memories of the Wii, larger than there because pointers have 64 bits
+// The two memories of the Wii, larger than there because pointers have 64 bits and mods have larger models
 static char *sLo[2], *sHi[2];
-static void arena(int i) { if (!sLo[i]) { u32 size = i ? 160 << 20 : 40 << 20; sLo[i] = (char*)low_alloc(size); if (!sLo[i]) OSPanic(__FILE__, __LINE__, "no low memory"); sHi[i] = sLo[i] + size; } }
+static void arena(int i) { if (!sLo[i]) { u32 size = i ? 160 << 20 : 144 << 20; sLo[i] = (char*)low_alloc(size); if (!sLo[i]) OSPanic(__FILE__, __LINE__, "no low memory"); sHi[i] = sLo[i] + size; } }
 void* OSGetMEM1ArenaLo(void) { arena(0); return sLo[0]; }
 void* OSGetMEM1ArenaHi(void) { arena(0); return sHi[0]; }
 void* OSGetMEM2ArenaLo(void) { arena(1); return sLo[1]; }
