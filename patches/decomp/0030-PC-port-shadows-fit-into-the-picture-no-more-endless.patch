@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 20:48:18 -0500
+Subject: [PATCH] PC port: shadows fit into the picture, no more endless ones
+
+---
+ src/gs/GSobject.cpp | 9 +++++++++
+ src/gs/GSvideo.cpp  | 6 ++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/src/gs/GSobject.cpp b/src/gs/GSobject.cpp
+index 1c310cdd..9826bdcd 100644
+--- a/src/gs/GSobject.cpp
++++ b/src/gs/GSobject.cpp
+@@ -1282,6 +1282,15 @@ bool GSobject::fn_801F6AFC(GScamera *camera, GSlight *light) {
+ 
+     u16 width = _44->getWidth();
+     u16 height = _44->getHeight();
++#ifdef PBR_PC
++    // The console can draw 528 lines whatever the height of the picture is, here there is no more than the picture:
++    // GSvideo::fn_8023F5E8 enlarges it again. A shadow without its empty border would go on across the whole ground.
++    const u16 lines = GSvideo::getInstance()->getRenderSize().y;
++    if (height > lines) {
++        width = width * lines / height;
++        height = lines;
++    }
++#endif
+     GSrender::sInstance->fn_80235204(1, 1.f, 1.f, u16tof32(width) - 2.f, u16tof32(height) - 2.f);
+     GSrender::sInstance->fn_80235178(1, 1, 1, (u16)(width - 2), (u16)(height - 2));
+ 
+diff --git a/src/gs/GSvideo.cpp b/src/gs/GSvideo.cpp
+index a9c9a166..2279daeb 100644
+--- a/src/gs/GSvideo.cpp
++++ b/src/gs/GSvideo.cpp
+@@ -290,6 +290,12 @@ void GSvideo::fn_8023F5E8(GStexture *texture, u32 format, u32 halfSize, u32 clea
+             srcWidth = width * 2;
+             srcHeight = height * 2;
+         }
++#ifdef PBR_PC
++        if (srcHeight > mRenderMode.efbHeight) { // GSobject::fn_801F6AFC has drawn it smaller
++            srcWidth = srcWidth * mRenderMode.efbHeight / srcHeight;
++            srcHeight = mRenderMode.efbHeight;
++        }
++#endif
+ 
+         u16 x = f32tou16(0.5f + _a8.fval);
+         u16 y = f32tou16(0.5f + _ac.fval);
