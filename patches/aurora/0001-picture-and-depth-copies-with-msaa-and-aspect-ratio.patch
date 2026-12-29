@@ -410,6 +410,118 @@ index a49f144..7aa31f0 100644
    bool discardable = false;
    bool sealed = false;
    bool presentConsumer = false;
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+index 46a9903..fae57f8 100644
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -80,7 +80,8 @@ constexpr size_t BuildPipelinesPerFrame = 5;
+ #else
+ constexpr size_t BuildPipelinesPerFrame = 1;
+ #endif
+-static std::thread g_pipelineThread;
++static std::vector<std::thread> g_pipelineThreads;
++static std::atomic_bool g_waitForPipelines = false; // set when a draw asked for its pipeline with blocking
+ static std::atomic_bool g_pipelineThreadEnd = false;
+ static std::condition_variable g_pipelineQueueCv;
+ static std::condition_variable g_pipelineReadyCv;
+@@ -960,17 +961,14 @@ static void pipeline_worker() {
+   tracy::SetThreadName("Pipeline compilation thread");
+ #endif
+ 
+-  bool hasMore = false;
+   while (g_hasPipelineThread || g_pipelinesPerFrame < BuildPipelinesPerFrame) {
+     PendingPipeline pending;
+     {
+       std::unique_lock lock{g_pipelineMutex};
+       if (g_hasPipelineThread) {
+-        if (!hasMore) {
+-          g_pipelineQueueCv.wait(lock, [] {
+-            return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
+-          });
+-        }
++        g_pipelineQueueCv.wait(lock, [] {
++          return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
++        });
+       } else if (g_pipelineQueue.empty() && g_backgroundPipelineQueue.empty()) {
+         return;
+       }
+@@ -987,7 +985,6 @@ static void pipeline_worker() {
+       std::lock_guard lock{g_pipelineMutex};
+       g_pipelines.try_emplace(pending.hash, std::move(result));
+       g_pendingPipelines.erase(pending.hash);
+-      hasMore = !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty();
+     }
+     if (!g_hasPipelineThread) {
+       g_pipelinesPerFrame += std::max(1u, pipelineCount);
+@@ -1087,16 +1084,29 @@ static void stop_pipeline_cache_writer() {
+   g_pipelineCacheWriteQueue.clear();
+ }
+ 
++// With threads, a draw only orders its pipeline and goes on, so that all new ones of a picture are made side by side.
++// get_pipeline then waits for those that are not ready.
++static PipelinePriority draw_priority(bool blocking) {
++  if (!blocking) {
++    return PipelinePriority::Normal;
++  }
++  if (!g_hasPipelineThread) {
++    return PipelinePriority::Blocking;
++  }
++  g_waitForPipelines = true;
++  return PipelinePriority::Normal;
++}
++
+ PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking) {
+   remember_pipeline_config(ShaderType::Clear, config, current_frame(), true);
+   return resolve_pipeline(ShaderType::Clear, config, layout,
+-                          blocking ? PipelinePriority::Blocking : PipelinePriority::Normal);
++                          draw_priority(blocking));
+ }
+ 
+ PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking) {
+   remember_pipeline_config(ShaderType::GX, config, current_frame(), true);
+   return resolve_pipeline(ShaderType::GX, config, layout,
+-                          blocking ? PipelinePriority::Blocking : PipelinePriority::Normal);
++                          draw_priority(blocking));
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
+@@ -1146,7 +1156,11 @@ void initialize_pipeline_cache() {
+     g_hasPipelineThread = false;
+   } else {
+     g_hasPipelineThread = true;
+-    g_pipelineThread = std::thread(pipeline_worker);
++    // One core stays free for the game. More than four gain nothing: a picture seldom needs that many new ones
++    const auto cores = std::thread::hardware_concurrency();
++    for (unsigned i = 0; i < std::clamp(cores, 2u, 5u) - 1; ++i) {
++      g_pipelineThreads.emplace_back(pipeline_worker);
++    }
+   }
+ 
+   const size_t loadedCount = load_pipeline_cache();
+@@ -1165,7 +1179,10 @@ void shutdown_pipeline_cache() {
+     g_pipelineThreadEnd = true;
+     g_pipelineQueueCv.notify_all();
+     g_pipelineReadyCv.notify_all();
+-    g_pipelineThread.join();
++    for (auto& thread : g_pipelineThreads) {
++      thread.join();
++    }
++    g_pipelineThreads.clear();
+   }
+   g_hasPipelineThread = false;
+ 
+@@ -1201,7 +1218,10 @@ void end_pipeline_frame() {
+ }
+ 
+ bool get_pipeline(PipelineRef ref, CompiledPipeline& pipeline) {
+-  std::lock_guard guard{g_pipelineMutex};
++  std::unique_lock guard{g_pipelineMutex};
++  if (g_waitForPipelines && g_hasPipelineThread && !g_pipelines.contains(ref)) {
++    g_pipelineReadyCv.wait(guard, [=] { return !g_pendingPipelines.contains(ref) || g_pipelineThreadEnd; });
++  }
+   const auto it = g_pipelines.find(ref);
+   if (it == g_pipelines.end() || !it->second.main) {
+     return false;
 diff --git a/lib/gfx/readback/gpu.cpp b/lib/gfx/readback/gpu.cpp
 index 22a8f59..e07d9fb 100644
 --- a/lib/gfx/readback/gpu.cpp
@@ -976,7 +1088,7 @@ index 257f127..4cd4816 100644
    const void* texCopyDest = nullptr;
    absl::flat_hash_map<const void*, CopyTextureRef> copyTextures;
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index 97f886f..50dec01 100644
+index 97f886f..0b77c57 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -897,10 +897,13 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
@@ -995,6 +1107,17 @@ index 97f886f..50dec01 100644
      }
      std::string featureList;
      for (auto featureName : requiredFeatures) {
+@@ -942,6 +945,10 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+         // Adreno strikes again!
+         // https://github.com/TwilitRealm/dusklight/issues/2563
+         "use_spirv_reconvergence_mode",
++#ifdef NDEBUG
++        // Checks what Tint wrote. It takes about as long as writing it
++        "enable_spirv_validation",
++#endif
+     };
+     wgpu::DawnTogglesDescriptor togglesDescriptor(wgpu::DawnTogglesDescriptor::Init{
+         .nextInChain = &cacheDescriptor,
 diff --git a/lib/webgpu/gpu_prof.cpp b/lib/webgpu/gpu_prof.cpp
 index d56193a..c39eb4f 100644
 --- a/lib/webgpu/gpu_prof.cpp
