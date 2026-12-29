@@ -38,16 +38,18 @@ F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run
 They can be changed in the settings.
 
 ## Settings
-All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`:
+All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. The menu's button "Low, for slow computers" chooses what a Raspberry Pi 4 can draw:
 
 | Setting | First value | |
 |---|---|---|
-| `resolution` | 0 | 0 = as large as the window, else times 640x480 (3 = 1920x1440) |
+| `resolution` | 0 | 0 = as large as the window, else times 640x480 (3 = 1920x1440), or a number of lines for slow computers (360) |
 | `aspect` | 0 | 0 = like the window, else 100 times width / height: 133, 160, 178, 239, 356. A wide picture shows more at the sides |
 | `fps` | 60 | 60, 120, 144, 180, 240 or any other up to 480; 0 = unlimited (then without vsync). Models, cameras and effects move more smoothly; menus and the game itself stay at 60 steps per second |
 | `antialiasing` | 4 | 1 = off, 4 = on |
 | `sharp_textures` | 16 | 1 to 16 |
 | `sharp_text` | 1 | 1 = text in the resolution of the picture, 0 = the letters of the Wii |
+| `shadows` | 2 | 2 = as on the Wii, 1 = drawn half as often, 0 = none |
+| `soft_effects` | 1 | 1 = distant things out of focus and glow around bright ones, 0 = without, faster on slow computers |
 | `fullscreen` | 0 | |
 | `vsync` | 1 | |
 | `fps_counter` | 0 | 1 = shows the pictures per second in the corner |

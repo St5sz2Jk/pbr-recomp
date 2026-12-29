@@ -369,11 +369,33 @@ u32 OSGetTick(void) { return (u32)OSGetTime(); }
 VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback f) { VIRetraceCallback o = sPre; sPre = f; return o; }
 VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback f) { VIRetraceCallback o = sPost; sPost = f; return o; }
 u32 VIGetRetraceCount(void) { return sRetraces; }
+// At 60 per second, when the PC or the graphics card is too slow: the game makes every step, but the ones that are a whole
+// picture late are not drawn. So it keeps its speed, down to 15 pictures per second. SKIP=n: tests leave out n after each one.
+static const u32 MOST_SKIPPED = 3;
+static u32 sSkipped;
+extern "C" void AuroraHoldDrawing();
+extern "C" bool AuroraReleaseDrawing(bool drop);
+u32 pc_skipped_pictures(void) { return sSkipped; }
+static int sShown; // pictures so far
+static bool sHeld;  // this step will hardly be shown
+int pc_picture_number(void) { return sShown; }
+int pc_picture_held(void) { return sHeld; }
 void VIWaitForRetrace(void) {
     init();
-    if (sNow->thread == &sMainThread) pc_frame();
+    const bool main = sNow->thread == &sMainThread;
+    static bool held;
+    if (main) {
+        if (held && AuroraReleaseDrawing(true)) sSkipped++;
+        else { if (!held) AuroraReleaseDrawing(false); pc_frame(); sSkipped = 0; sShown++; }
+        held = sHeld = false;
+    }
     u32 now = sRetraces;
     while (now == sRetraces) OSSleepThread(&sRetraceQueue);
+    if (!main || pc_refresh_rate() != 60) return;
+    static const u32 skip = demo_env("SKIP", 0);
+    held = skip ? sSkipped < skip : !pc_fast() && sSkipped < MOST_SKIPPED && gameTime() >= sNextRetrace;
+    sHeld = held;
+    if (held) AuroraHoldDrawing();
 }
 
 // The graphics chip counts as done at once, and says so at the next interrupt

@@ -8,11 +8,16 @@
 #include <math.h>
 
 extern "C" void AuroraSetCopyBlur(f32 width, f32 height);
+extern "C" void AuroraGetRenderSize(u32 *width, u32 *height);
 
 // distance: how far the copies are moved. An area of twice that size closes the gaps between them.
 void pbr_copySoft(GStexture *texture, f32 distance) {
-    const f32 size = distance < 0.5f ? 1.0f : 2.0f * distance;
-    AuroraSetCopyBlur(size, size);
+    u32 width = 0, height = 0;
+    AuroraGetRenderSize(&width, &height);
+    if (height > 480) { // in the Wii's resolution there are no gaps
+        const f32 size = distance < 0.5f ? 1.0f : 2.0f * distance;
+        AuroraSetCopyBlur(size, size);
+    }
     GSrender::sInstance->fn_8023F5E8(texture, GS_TF_RGBA8, 0, 0);
 }
 
@@ -31,4 +36,4 @@ void pbr_copyLast(const GStexture *like) {
 }
 GStexture *pbr_lastPicture() { return sLast; }
 // The trail fades by the same amount in the same time with any number of pictures per second
-f32 pbr_lastAlpha(f32 alpha) { return alpha <= 0.0f ? 0.0f : powf(alpha, pbr_elapsed(1.0f, true)); }
+f32 pbr_lastAlpha(f32 alpha) { return alpha <= 0.0f ? 0.0f : powf(alpha, pbr_elapsed(1.0f, true) * (1 + pc_skipped_pictures())); }

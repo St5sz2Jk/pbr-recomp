@@ -44,7 +44,7 @@ f32 pbr_stepTime() { return sStep / 60.0f; }
 // "counted" is a number of pictures, not a measured time.
 f32 pbr_elapsed(f32 time, bool counted) {
     const int rate = pc_refresh_rate();
-    if (rate == 60) return time;
+    if (rate == 60) return time; // every step is made, see VIWaitForRetrace
     if (!sDrawing) return sStep;
     return counted ? time * sPassed * 60.0f / rate : time;
 }

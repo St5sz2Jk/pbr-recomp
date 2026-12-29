@@ -6,7 +6,7 @@
 W=work/run${RUN:+/$RUN}; mkdir -p "$W/user" "$W/cache" # RUN=name: a folder of its own, for runs at the same time
 a=(); for f in "$@"; do case $f in @*) a+=("@$DISC/${f#@}");; *) a+=("$DISC/$f");; esac; done
 o=(--dev-bind /dev/dri /dev/dri --ro-bind /sys /sys --chdir "$R/$W")
-for v in PICTURE SHARP_TEXT ASPECT SPEEDUP SPEEDUP_HOLD PAD_TEST KEY_LENGTH GPU_TIMES TEMPO MIX LATE FPS_FROM TEAM0 TEAM1 HOME_BUTTON PIPEWIRE_NODE SILENT FPS_COUNTER SOUND_AHEAD SDL_AUDIO_DEVICE_SAMPLE_FRAMES SCREEN_640 SDL_LOGGING RESOLUTION FPS ANTIALIASING SHARP_TEXTURES FULLSCREEN VSYNC SOUND_FILE CLOCK SDL_AUDIO_DRIVER SLOW ANIM FRAME TURN TRACE TESTZ KEYS EVERY FROM REAL_KEYS; do [ -n "${!v:-}" ] && o+=(--setenv $v "${!v}"); done
+for v in PICTURE SHARP_TEXT ASPECT SPEEDUP SPEEDUP_HOLD PAD_TEST KEY_LENGTH GPU_TIMES TEMPO MIX LATE FPS_FROM TEAM0 TEAM1 HOME_BUTTON PIPEWIRE_NODE SILENT FPS_COUNTER SOUND_AHEAD SDL_AUDIO_DEVICE_SAMPLE_FRAMES SCREEN_640 SDL_LOGGING RESOLUTION FPS ANTIALIASING SHARP_TEXTURES SHADOWS SOFT_EFFECTS SKIP REPORT FULLSCREEN VSYNC SOUND_FILE CLOCK SDL_AUDIO_DRIVER SLOW ANIM FRAME TURN TRACE TESTZ KEYS EVERY FROM REAL_KEYS; do [ -n "${!v:-}" ] && o+=(--setenv $v "${!v}"); done
 mkdir -p mods; o+=(--setenv DISC_FILES "$DISC/files" --setenv MODS_DIR "${MODS_DIR:-$([ $M = window ] && echo "$R/mods" || echo "$R/$W/mods")}"); cmd=("$R/${OUT:-work/out}/pbr-recomp")
 # Tests start without a save, unless SAVE_DIR names a folder in work/run
 case $M in window) S=${SAVE_DIR:-saves};; *) S=${SAVE_DIR:-test-saves}; [ -n "${SAVE_DIR:-}" ] || rm -rf "$W/test-saves";; esac

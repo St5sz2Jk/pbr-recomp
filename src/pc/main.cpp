@@ -130,7 +130,8 @@ void pc_frame(void) {
   static const int slow = demo_env("SLOW", 0); static unsigned long long last = pc_microseconds();
   const unsigned long long now = pc_microseconds();
   if (slow && now - last > slow * 1000ull) printf("[slow] frame %d: %llu ms\n", sFrame, (now - last) / 1000);
-  if (slow && sFrame % 600 == 0) printf("[time] picture %d, frame %d of the game, at %llu ms, speed %d\n", sFrame, sSixtieths, now / 1000, pc_speed()), fflush(stdout);
+  static const int report = demo_env("REPORT", 600); // REPORT=n: every n pictures
+  if (slow && sFrame % report == 0) printf("[time] picture %d, frame %d of the game, at %llu ms, speed %d\n", sFrame, sSixtieths, now / 1000, pc_speed()), fflush(stdout);
   last = now;
 }
 // CHECK_FILES: converts the files from the standard input, each after its four numbers, and says "done". See tests/convert.py.
@@ -154,11 +155,11 @@ static void run() {
   c.userPath = "./user"; c.cachePath = "./cache";
   c.desiredBackend = BACKEND_VULKAN; c.vsync = settings_vsync(); c.startFullscreen = settings().fullscreen; c.msaa = settings().antialiasing; c.maxTextureAnisotropy = settings().sharp_textures; c.windowWidth = 1280; c.windowHeight = 960;
   c.logCallback = &log_cb; c.logLevel = LOG_INFO; c.mem1Size = 24 << 20; c.mem2Size = 64 << 20;
-  if (sShot) { c.surface.type = AURORA_SURFACE_HEADLESS; c.surface.width = 640; c.surface.height = 480; }
+  if (sShot) { c.surface.type = AURORA_SURFACE_HEADLESS; c.surface.width = 640 * settings_scale(); c.surface.height = 480 * settings_scale(); }
   else c.imGuiInitCallback = &menu_init;
   aurora_initialize(argc, argv, &c);
   mod_code_start();
-  if (sShot || settings().resolution) VISetFrameBufferScale(settings().resolution);
+  if (sShot || settings().resolution) VISetFrameBufferScale(settings_scale());
   if (!sShot) VISetWindowTitle("Pok\u00e9mon Battle Revolution PC");
   AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT); // keeps the shape; bars fill the rest of the window
   AuroraSetDrawsBlocking(true); // wait for a new shader; otherwise what needs it is missing (black) for some frames

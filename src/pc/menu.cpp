@@ -118,7 +118,7 @@ void menu_settings_changed() { // what can change while the game runs
   static int aspect = sAtStart.aspect; // a new shape gives the window that shape too
   if (aspect != s.aspect && s.aspect && !s.fullscreen && !VIGetWindowFullscreen()) { const AuroraWindowSize w = aurora_get_window_size(); VISetWindowSize(w.height * (s.aspect == 133 ? 400 / 3 : s.aspect) / 100, w.height); }
   aspect = s.aspect;
-  VISetFrameBufferScale(s.resolution);
+  VISetFrameBufferScale(settings_scale());
   if (VIGetWindowFullscreen() != (s.fullscreen != 0)) VISetWindowFullscreen(s.fullscreen);
   aurora_enable_vsync(settings_vsync() && pc_speed() == 1);
 }
@@ -161,9 +161,12 @@ bool menu_draw() {
   if (ImGui::BeginTabBar("pages")) {
   if (ImGui::BeginTabItem("Picture")) {
   ImGui::PushItemWidth(wide);
+  if (ImGui::Button("Low, for slow computers")) settings_low(true);
+  ImGui::SameLine();
+  if (ImGui::Button("Everything on")) settings_low(false);
   static const Choice shapes[] = {{0, "Match window"}, {133, "4:3 (Wii)"}, {160, "16:10"}, {178, "16:9"}, {239, "21:9"}, {356, "32:9"}};
   choose("Aspect ratio", "aspect", s.aspect, shapes);
-  static const Choice resolutions[] = {{0, "Match window"}, {1, "480 lines (Wii)"}, {2, "960 lines"}, {3, "1440 lines"}, {4, "1920 lines"}, {5, "2400 lines"}, {6, "2880 lines"}};
+  static const Choice resolutions[] = {{0, "Match window"}, {240, "240 lines"}, {360, "360 lines"}, {1, "480 lines (Wii)"}, {2, "960 lines"}, {3, "1440 lines"}, {4, "1920 lines"}, {5, "2400 lines"}, {6, "2880 lines"}};
   choose("Resolution", "resolution", s.resolution, resolutions);
   static const Choice rates[] = {{60, "60 (Wii)"}, {120, "120"}, {144, "144"}, {180, "180"}, {240, "240"}, {0, "Unlimited"}};
   choose("Frames per second", "fps", s.fps, rates);
@@ -173,6 +176,9 @@ bool menu_draw() {
   check(s.fps ? "V-Sync" : "V-Sync (off with unlimited frames)", "vsync", s.vsync);
   ImGui::EndDisabled();
   check("High-resolution text", "sharp_text", s.sharp_text);
+  check("Blur and glow", "soft_effects", s.soft_effects);
+  static const Choice shadows[] = {{2, "Full (Wii)"}, {1, "Drawn half as often"}, {0, "Off"}};
+  choose("Shadows", "shadows", s.shadows, shadows);
   check("Smooth edges *", "antialiasing", s.antialiasing, 4, 1);
   static const Choice sharp[] = {{1, "Off (Wii)"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}};
   choose("Sharp textures *", "sharp_textures", s.sharp_textures, sharp);

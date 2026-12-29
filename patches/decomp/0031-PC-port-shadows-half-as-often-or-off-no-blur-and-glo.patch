@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 21:06:35 -0500
+Subject: [PATCH] PC port: shadows half as often or off, no blur and glow, as
+ settings for slow computers
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/.unsorted/801FB42C.cpp   |  8 +++++++
+ src/gs/GShierarchyModule.cpp | 11 +++++++++-
+ src/gs/GSobject.cpp          | 42 ++++++++++++++++++++++++++++++++++++
+ src/gs/scene/GSmaterial.cpp  |  9 ++++++++
+ 4 files changed, 69 insertions(+), 1 deletion(-)
+
+diff --git a/src/.unsorted/801FB42C.cpp b/src/.unsorted/801FB42C.cpp
+index 635fed41..852c1437 100644
+--- a/src/.unsorted/801FB42C.cpp
++++ b/src/.unsorted/801FB42C.cpp
+@@ -1,3 +1,6 @@
++#ifdef PBR_PC
++extern "C" int pc_soft_effects(void);
++#endif
+ #include "pc/soft_copy.hpp"
+ #include ".unsorted/801FB42C.hpp"
+ 
+@@ -551,6 +554,11 @@ void GSfilterModule::fn_801FE14C() {
+             }
+         }
+ 
++#ifdef PBR_PC
++        if (!pc_soft_effects()) {
++            glow = depth = 0;
++        }
++#endif
+         if (glow || depth) {
+             if (depth) {
+                 GSrender::sInstance->fn_8023F5E8(_414, GS_CTF_Z16, 0, 0);
+diff --git a/src/gs/GShierarchyModule.cpp b/src/gs/GShierarchyModule.cpp
+index b3052fd7..e8f87171 100644
+--- a/src/gs/GShierarchyModule.cpp
++++ b/src/gs/GShierarchyModule.cpp
+@@ -1,3 +1,7 @@
++#ifdef PBR_PC
++extern "C" int pc_soft_effects(void), pc_frame_number(void);
++int pbr_glass_seen = -1000; // the last step in which a material showed what is behind it
++#endif
+ #include "gs/GShierarchyModule.hpp"
+ 
+ #include ".unsorted/801FA38C.hpp"
+@@ -674,7 +678,12 @@ void GShierarchyModule::fn_80236AE4(GScamera *camera) {
+ 
+         fn_8021D294(camera);
+ 
+-        if (pass == _138 && _128) {
++#ifdef PBR_PC
++        const bool half = pc_soft_effects() || pc_frame_number() - pbr_glass_seen < 60;
++#else
++        const bool half = true;
++#endif
++        if (pass == _138 && _128 && half) {
+             GSrender::sInstance->fn_8023F5E8(_128, 0x44, 1, 0);
+             GSrender::sInstance->invalidateAfterCopy();
+         }
+diff --git a/src/gs/GSobject.cpp b/src/gs/GSobject.cpp
+index 9826bdcd..5e26621d 100644
+--- a/src/gs/GSobject.cpp
++++ b/src/gs/GSobject.cpp
+@@ -1,3 +1,8 @@
++#ifdef PBR_PC
++extern "C" int pc_shadows(void), pc_picture_number(void), pc_picture_held(void);
++class GSobject;
++static struct { GSobject *object; int picture; } sShadows[32]; // whose shadow was drawn when
++#endif
+ #include "gs/GSobject.hpp"
+ 
+ #include ".unsorted/80032FE8.hpp"
+@@ -291,6 +296,13 @@ GSobject::GSobject(GSscene *parentScene, GSobjectData *data)
+ }
+ 
+ GSobject::~GSobject() {
++#ifdef PBR_PC
++    for (int k = 0; k < 32; k++) {
++        if (sShadows[k].object == this) {
++            sShadows[k].object = NULL;
++        }
++    }
++#endif
+     // TODO(samm) Registers allocate incorrectly w/ getInstance()
+     GShierarchyModule::sInstance->unregisterObject(this);
+     GShierarchyModule::fn_80200858(this);
+@@ -1111,6 +1123,30 @@ bool GSobject::fn_801F6AFC(GScamera *camera, GSlight *light) {
+     if (!_44) {
+         return false;
+     }
++#ifdef PBR_PC
++    if (!pc_shadows()) {
++        return false;
++    }
++    // Half as often: the picture and the matrices of the time before are still there. Objects take turns.
++    int picture = pc_picture_number();
++    int place = -1;
++    for (int k = 0; k < 32; k++) {
++        if (sShadows[k].object == this) {
++            place = k;
++        }
++    }
++    if (pc_shadows() == 1 && place >= 0 && picture - sShadows[place].picture <= 1 &&
++        (pc_picture_held() || (picture ^ place) & 1)) {
++        return true;
++    }
++    if (place < 0) {
++        for (int k = 0; k < 32 && place < 0; k++) {
++            if (!sShadows[k].object || picture - sShadows[k].picture > 2 || picture < sShadows[k].picture) {
++                place = k;
++            }
++        }
++    }
++#endif
+ 
+     lightDir = light->fn_801E6A94(&mCenter);
+     VECNormalize(&lightDir, &lightDir);
+@@ -1384,6 +1420,12 @@ bool GSobject::fn_801F6AFC(GScamera *camera, GSlight *light) {
+             GSrender::sInstance->fn_8023F5E8(_48, _48->getTextureFormat(), 0, 0);
+         }
+         GSrender::sInstance->fn_8023F5E8(_44, _44->getTextureFormat(), 0, 1);
++#ifdef PBR_PC
++        if (place >= 0) {
++            sShadows[place].object = this;
++            sShadows[place].picture = picture;
++        }
++#endif
+         return true;
+     }
+ 
+diff --git a/src/gs/scene/GSmaterial.cpp b/src/gs/scene/GSmaterial.cpp
+index 5f7d90d1..6eb3b31d 100644
+--- a/src/gs/scene/GSmaterial.cpp
++++ b/src/gs/scene/GSmaterial.cpp
+@@ -1,3 +1,6 @@
++#ifdef PBR_PC
++extern "C" int pc_frame_number(void);
++#endif
+ #include "gs/scene/GSmaterial.hpp"
+ 
+ #include "gs/GShierarchyModule.hpp"
+@@ -1358,6 +1361,12 @@ void GSmaterial::fn_801EAA94() {
+ 
+     if ((mMatData->_5d & (1 << 6))) {
+         GStexture *_unk3 = _27 ? GShierarchyModule::sInstance->get_114() : GShierarchyModule::sInstance->get_128();
++#ifdef PBR_PC
++        extern int pbr_glass_seen;
++        if (!_27) {
++            pbr_glass_seen = pc_frame_number();
++        }
++#endif
+         if (_unk3) {
+             GSrender::sInstance->setTexture(_unk1, _unk3);
+ 

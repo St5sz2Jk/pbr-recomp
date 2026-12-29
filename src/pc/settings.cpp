@@ -10,12 +10,14 @@ namespace {
 const char* const kFile = "pbr-recomp.ini";
 struct Entry { const char* name; int Settings::*value; int least, most; const char* help; };
 const Entry kEntries[] = {
-  {"resolution", &Settings::resolution, 0, 9, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on"},
+  {"resolution", &Settings::resolution, 0, 480, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on. For slow computers also a number of lines, for example 360"},
   {"aspect", &Settings::aspect, 0, 356, "shape of the picture: 0 = like the window, 133 = 4:3 as on the Wii, 160 = 16:10, 178 = 16:9, 239 = 21:9, 356 = 32:9"},
   {"fps", &Settings::fps, 0, 480, "60 as on the Wii, or more, for example 120, 144, 180 or 240. 0 = unlimited, without vsync. With vsync there are never more than the screen can show"},
   {"antialiasing", &Settings::antialiasing, 1, 4, "smooth edges: 1 = off, 4 = on"},
   {"sharp_textures", &Settings::sharp_textures, 1, 16, "ground and walls seen from the side: 1 = as on the Wii, 16 = sharpest"},
   {"sharp_text", &Settings::sharp_text, 0, 1, "1 = text in the resolution of the picture, 0 = the letters of the Wii"},
+  {"shadows", &Settings::shadows, 0, 2, "2 = as on the Wii, 1 = drawn half as often, 0 = none"},
+  {"soft_effects", &Settings::soft_effects, 0, 1, "1 = distant things out of focus and glow around bright ones, as on the Wii. 0 = without, faster on slow computers"},
   {"fullscreen", &Settings::fullscreen, 0, 1, "1 = start in full screen. F11 changes it while playing"},
   {"vsync", &Settings::vsync, 0, 1, "1 = no torn pictures"},
   {"fps_counter", &Settings::fps_counter, 0, 1, "1 = shows the pictures per second in the corner"},
@@ -49,16 +51,31 @@ void write(const Settings& s, const char* mode) {
   for (const Entry& e : kEntries) fprintf(f, "\n# %s\n%s = %d\n", e.help, e.name, s.*e.value);
   fclose(f);
 }
+bool raspberry_pi() {
+  char name[64] = "";
+  if (FILE* f = fopen("/proc/device-tree/model", "r")) { if (!fgets(name, sizeof(name), f)) *name = 0; fclose(f); }
+  return !strncmp(name, "Raspberry Pi", 12);
+}
+void low(Settings& s, bool on) {
+  const Settings full;
+  s.resolution = on ? 360 : full.resolution; s.antialiasing = on ? 1 : full.antialiasing; s.sharp_textures = on ? 1 : full.sharp_textures;
+  s.shadows = on ? 1 : full.shadows; s.soft_effects = on ? 0 : full.soft_effects;
+  if (on) s.fps = 60, s.fullscreen = 1; // a desktop that puts windows together costs a small computer much
+}
 Settings load() {
   Settings s;
-  if (getenv("SHOT")) { s.resolution = s.antialiasing = s.sharp_textures = 1; s.vsync = 0; s.aspect = 133; }
-  else { write(s, "wx"); read(s); } // "wx": only if there is none
+  if (getenv("SHOT")) { s.resolution = std::max(1, atoi(getenv("SHOT"))); s.antialiasing = 1; s.sharp_textures = s.resolution > 1 ? 16 : 1; s.vsync = 0; s.aspect = 133; }
+  else {
+    if (raspberry_pi()) low(s, true); // the first ones there; the menu changes them
+    write(s, "wx"); read(s); // "wx": only if there is none
+  }
   sFile = s;
   for (const Entry& e : kEntries) {
     std::string name = e.name;
     for (char& c : name) c = c >= 'a' && c <= 'z' ? c - 32 : c;
     if (const char* v = getenv(name.c_str())) set(s, e, v);
   }
+  if (s.resolution > 9 && s.resolution < 100) s.resolution = 9;
   if (s.fps && s.fps < 60) s.fps = 60;
   if (s.antialiasing != 4) s.antialiasing = 1; // the graphics interface has no other steps
   return s;
@@ -72,6 +89,14 @@ void settings_change(const char* name, int value) {
   if (!getenv("SHOT")) write(sFile, "w");
   menu_settings_changed();
 }
+void settings_low(bool on) {
+  low(sFile, on); low(current(), on);
+  if (!getenv("SHOT")) write(sFile, "w");
+  menu_settings_changed();
+}
+float settings_scale() { const int r = settings().resolution; return r > 9 ? r / 480.f : (float)r; }
+extern "C" int pc_shadows(void) { return settings().shadows; }
+extern "C" int pc_soft_effects(void) { return settings().soft_effects; }
 extern "C" int pc_refresh_rate(void) {
   static const int from = demo_env("FPS_FROM", 0); // tests: 60 until this frame of the game
   if (from && pc_frame_number() < from) return 60;

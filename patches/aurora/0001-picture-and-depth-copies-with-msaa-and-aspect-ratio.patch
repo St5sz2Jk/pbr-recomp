@@ -1,5 +1,5 @@
 diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
-index 60a64be..f2a86cf 100644
+index 60a64be..b9555cf 100644
 --- a/include/dolphin/gx/GXAurora.h
 +++ b/include/dolphin/gx/GXAurora.h
 @@ -151,6 +151,13 @@ extern "C" {
@@ -16,10 +16,18 @@ index 60a64be..f2a86cf 100644
  #define GX2_SET_POLYGON_OFFSET 0x1000
  
  /*
-@@ -185,6 +192,12 @@ typedef enum _AuroraViewportPolicy {
+@@ -185,6 +192,20 @@ typedef enum _AuroraViewportPolicy {
   */
  void AuroraSetViewportPolicy(AuroraViewportPolicy policy);
  
++/**
++ * For pictures that come too late to be shown: between these two calls the commands are kept back. With drop, they then only
++ * change the state, and draw, clear and copy nothing. A copy to a texture without recent content is never dropped, nor is
++ * anything that somebody waited for; the result is false then, and the picture must be shown.
++ */
++void AuroraHoldDrawing();
++bool AuroraReleaseDrawing(bool drop);
++
 +/**
 + * The next GXCopyTex, which must be GX_TF_RGBA8, takes the average of an area of this size (weighted towards its middle)
 + * for every pixel, and keeps the size of GXSetTexCopyDst whatever the size of the content framebuffer is.
@@ -30,10 +38,21 @@ index 60a64be..f2a86cf 100644
   * Retrieves the current content framebuffer size.
   */
 diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
-index 6cfb354..33db2d3 100644
+index 6cfb354..816c5d9 100644
 --- a/lib/dolphin/gx/GXAurora.cpp
 +++ b/lib/dolphin/gx/GXAurora.cpp
-@@ -56,6 +56,12 @@ void AuroraSetDrawsBlocking(bool blocking) {
+@@ -51,11 +51,23 @@ void AuroraGXSync() {
+   aurora::gx::fifo::drain();
+ }
+ 
++void AuroraHoldDrawing() { aurora::gx::fifo::hold(); }
++bool AuroraReleaseDrawing(bool drop) {
++  GXFlush();
++  return aurora::gx::fifo::release(drop);
++}
++
+ void AuroraSetDrawsBlocking(bool blocking) {
+   GX_WRITE_AURORA(GX_AURORA_SET_DRAWS_BLOCKING);
    GX_WRITE_U8(blocking);
  }
  
@@ -47,12 +66,17 @@ index 6cfb354..33db2d3 100644
    GX_WRITE_AURORA(GX_AURORA_LOAD_VIEWPORT_RENDER);
    GX_WRITE_F32(left);
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
-index 85c29e7..7a4fc05 100644
+index 85c29e7..52e3030 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
 +++ b/lib/dolphin/gx/GXFrameBuffer.cpp
-@@ -34,7 +34,16 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+@@ -33,8 +33,21 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+ 
  namespace aurora::gx {
  void copy_tex(const void* dest, GXBool clear) noexcept {
++  if (fifo::dropping()) {
++    g_gxState.texCopyBlur = {0.f, 0.f};
++    return;
++  }
    const auto rect = map_logical_scissor(g_gxState.texCopySrc);
 -  const auto [dstWidth, dstHeight] = scale_copy_dst(g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight);
 +  const auto [logicalWidth, logicalHeight] = logical_fb_size();
@@ -68,7 +92,7 @@ index 85c29e7..7a4fc05 100644
    const auto texCopyFmt = g_gxState.texCopyFmt;
    const auto copy = texture::resolve_copy_texture({
        .dest = dest,
-@@ -51,7 +60,7 @@ void copy_tex(const void* dest, GXBool clear) noexcept {
+@@ -51,11 +64,11 @@ void copy_tex(const void* dest, GXBool clear) noexcept {
    const auto clearAlpha = clear && g_gxState.alphaUpdate && efb_has_alpha(g_gxState.pixelFmt);
    const auto clearDepth = clear && g_gxState.depthUpdate;
    gfx::resolve_pass_into(copy.handle, rect, clearColor, clearAlpha, clearDepth, g_gxState.clearColor,
@@ -77,6 +101,19 @@ index 85c29e7..7a4fc05 100644
  }
  
  void copy_disp(GXBool clear) noexcept {
+-  if (!g_config.emulateXfb) {
++  if (!g_config.emulateXfb || fifo::dropping()) {
+     return;
+   }
+ 
+@@ -239,6 +252,7 @@ void GXCopyDisp(void* dest, GXBool clear) {
+ }
+ 
+ void GXCopyTex(void* dest, GXBool clear) {
++  aurora::gx::fifo::note_copy(dest);
+   GX_WRITE_AURORA(GX_AURORA_LOAD_COPY_DEST);
+   GX_WRITE_U64(reinterpret_cast<u64>(dest));
+ 
 diff --git a/lib/dolphin/vi/vi.cpp b/lib/dolphin/vi/vi.cpp
 index 2f74fa1..958bf8d 100644
 --- a/lib/dolphin/vi/vi.cpp
@@ -150,7 +187,7 @@ index 98f4951..6e3ac90 100644
  
  } // namespace aurora::gfx::efb
 diff --git a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
-index 7f05dc6..5b6531c 100644
+index 7f05dc6..347d7b9 100644
 --- a/lib/gfx/encoding.cpp
 +++ b/lib/gfx/encoding.cpp
 @@ -185,6 +185,25 @@ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, Render
@@ -179,7 +216,7 @@ index 7f05dc6..5b6531c 100644
  void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo, uint32_t passIndex) {
    ZoneScoped;
    if (!passInfo.sealed) {
-@@ -200,67 +219,81 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
+@@ -200,67 +219,84 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
      return;
    }
  
@@ -259,6 +296,9 @@ index 7f05dc6..5b6531c 100644
 +    static const bool detailed = getenv("GPU_TIMES") != nullptr;
 +    if (detailed) {
 +      label += fmt::format(", {} commands", passInfo.commands.size());
++      label += passInfo.colorAttachments[SceneColorAttachmentIndex].clear ? "" : " +color"; // loads the content before
++      label += passInfo.clearDepth ? "" : " +depth";
++      label += passInfo.depthStoreOp == wgpu::StoreOp::Discard ? "" : " =depth"; // keeps it
 +      if (passInfo.resolveTarget) {
 +        label += fmt::format(", copies {}x{} to {}x{} format {:x}", passInfo.resolveRect.width,
 +                             passInfo.resolveRect.height, passInfo.resolveTarget->size.width,
@@ -312,10 +352,18 @@ index 7f05dc6..5b6531c 100644
          .uniformRange = passInfo.resolveUniformRange,
          .dst = passInfo.resolveTarget,
 diff --git a/lib/gfx/frame_packet.hpp b/lib/gfx/frame_packet.hpp
-index a49f144..6733317 100644
+index a49f144..7aa31f0 100644
 --- a/lib/gfx/frame_packet.hpp
 +++ b/lib/gfx/frame_packet.hpp
-@@ -96,6 +96,7 @@ struct RenderPass {
+@@ -6,6 +6,7 @@
+ #include "texture.hpp"
+ #include "efb.hpp"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cstddef>
+ #include <cstdint>
+@@ -96,6 +97,7 @@ struct RenderPass {
    GXPixelFmt resolveSourceFormat = GX_PF_RGBA6_Z24;
    ClipRect resolveRect;
    Range resolveUniformRange;
@@ -323,6 +371,30 @@ index a49f144..6733317 100644
    wgpu::Texture snapshotColorDst;
    wgpu::TextureView snapshotDepthDst;
    wgpu::Texture snapshotNormalDst;
+@@ -112,6 +114,23 @@ struct RenderPass {
+   bool hasDepth = true;
+   bool hasStencil = false;
+   bool hasDraws = false;
++  bool hasCustomDraws = false; // these can draw anywhere
++  ClipRect drawnRect{0, 0, 0, 0}; // everything that was drawn is in it
++  void add_drawn(const ClipRect& rect) noexcept {
++    if (rect.width <= 0 || rect.height <= 0) {
++      return;
++    }
++    if (drawnRect.width <= 0 || drawnRect.height <= 0) {
++      drawnRect = rect;
++      return;
++    }
++    const auto right = std::max(drawnRect.x + drawnRect.width, rect.x + rect.width);
++    const auto bottom = std::max(drawnRect.y + drawnRect.height, rect.y + rect.height);
++    drawnRect.x = std::min(drawnRect.x, rect.x);
++    drawnRect.y = std::min(drawnRect.y, rect.y);
++    drawnRect.width = right - drawnRect.x;
++    drawnRect.height = bottom - drawnRect.y;
++  }
+   bool discardable = false;
+   bool sealed = false;
+   bool presentConsumer = false;
 diff --git a/lib/gfx/readback/gpu.cpp b/lib/gfx/readback/gpu.cpp
 index 22a8f59..e07d9fb 100644
 --- a/lib/gfx/readback/gpu.cpp
@@ -343,10 +415,89 @@ index 22a8f59..e07d9fb 100644
    set_supported(true);
  }
 diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
-index c2e51f5..4651c55 100644
+index c2e51f5..ff6d99e 100644
 --- a/lib/gfx/recording.cpp
 +++ b/lib/gfx/recording.cpp
-@@ -1050,7 +1050,7 @@ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bo
+@@ -335,6 +335,7 @@ void push_command(CommandType type, const Command::Data& data) {
+                 magic_enum::enum_name(type), g_recorder.currentRenderPass);
+   if (type == CommandType::Draw || type == CommandType::CustomDraw) {
+     renderPass.hasDraws = true;
++    renderPass.hasCustomDraws |= type == CommandType::CustomDraw;
+   }
+   renderPass.commands.push_back({
+       .type = type,
+@@ -376,8 +377,9 @@ DrawCommand make_draw_command(const T& data) {
+   return command;
+ }
+ 
+-void push_draw_command(DrawCommand data) {
++void push_draw_command(DrawCommand data, const ClipRect& rect) {
+   push_command(CommandType::Draw, Command::Data{.draw = data});
++  current_render_passes()[g_recorder.currentRenderPass].add_drawn(rect);
+   ++g_recorder.drawCallCount;
+ }
+ 
+@@ -965,7 +967,7 @@ void set_scissor(const ClipRect& cmd) noexcept {
+ 
+ template <>
+ void push_draw_command(clear::DrawData data) {
+-  push_draw_command(make_draw_command<clear::render>(data));
++  push_draw_command(make_draw_command<clear::render>(data), data.rect);
+ }
+ 
+ template <>
+@@ -997,8 +999,30 @@ static bool push_clear_draw(ClipRect rect, bool clearColor, bool clearAlpha, boo
+   return true;
+ }
+ 
++// Whether the clear after a copy leaves nothing of the pass before: it covers everything, or the rest is still empty in the
++// same color and depth. The next pass can then begin empty instead of loading the content, which is slow on tiled chips.
++static bool clears_everything(const RenderPass& pass, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
++                              const Vec4<float>& clearColorValue, float clearDepthValue) noexcept {
++  if (!clearColor || !clearDepth || (!clearAlpha && gx::efb_has_alpha(gx::g_gxState.pixelFmt))) {
++    return false;
++  }
++  const auto& color = pass.colorAttachments[SceneColorAttachmentIndex];
++  const auto contains = [&rect](int32_t left, int32_t top, int32_t right, int32_t bottom) {
++    return rect.x <= left && rect.y <= top && rect.x + rect.width >= right && rect.y + rect.height >= bottom;
++  };
++  if (contains(0, 0, static_cast<int32_t>(color.size.width), static_cast<int32_t>(color.size.height))) {
++    return true;
++  }
++  const auto& drawn = pass.drawnRect;
++  return !g_recorder.inOffscreen && color.clear && color.loadOp == wgpu::LoadOp::Undefined && pass.clearDepth &&
++         pass.depthLoadOp == wgpu::LoadOp::Undefined && !pass.hasCustomDraws && color.clearValue == clearColorValue &&
++         pass.clearDepthValue == clearDepthValue &&
++         (drawn.width <= 0 || contains(drawn.x, drawn.y, drawn.x + drawn.width, drawn.y + drawn.height));
++}
++
+ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bool clearColor, bool clearAlpha,
+-                                   bool clearDepth, Vec4<float> clearColorValue, float clearDepthValue) {
++                                   bool clearDepth, Vec4<float> clearColorValue, float clearDepthValue,
++                                   bool everything) {
+   const auto msaaSamples = prevPass.msaaSamples;
+   const auto& targetSize = prevPass.colorAttachments[SceneColorAttachmentIndex].size;
+   const auto left = std::clamp<int32_t>(rect.x, 0, static_cast<int32_t>(targetSize.width));
+@@ -1006,7 +1030,8 @@ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bo
+   const auto right = std::clamp<int32_t>(rect.x + rect.width, left, static_cast<int32_t>(targetSize.width));
+   const auto bottom = std::clamp<int32_t>(rect.y + rect.height, top, static_cast<int32_t>(targetSize.height));
+   const ClipRect clearRect{.x = left, .y = top, .width = right - left, .height = bottom - top};
+-  const bool fullTarget = left == 0 && top == 0 && right == targetSize.width && bottom == targetSize.height;
++  const bool fullTarget =
++      everything || (left == 0 && top == 0 && right == targetSize.width && bottom == targetSize.height);
+   RenderPass newPass{
+       .label = pass_label(g_recorder.inOffscreen ? "Offscreen" : "EFB"),
+       .colorAttachments = prevPass.colorAttachments,
+@@ -1023,7 +1048,7 @@ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bo
+       .hasDepth = prevPass.hasDepth,
+       .hasStencil = prevPass.hasStencil,
+   };
+-  const bool fullColorClear = clearColor && clearAlpha && fullTarget;
++  const bool fullColorClear = everything || (clearColor && clearAlpha && fullTarget);
+   for (uint32_t i = 0; i < newPass.colorAttachmentCount; ++i) {
+     auto& color = newPass.colorAttachments[i];
+     color.loadOp = wgpu::LoadOp::Undefined;
+@@ -1050,7 +1075,7 @@ static void resume_pass_after_copy(const RenderPass& prevPass, ClipRect rect, bo
  
  void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
                         Vec4<float> clearColorValue, float clearDepthValue, GXTexFmt resolveFormat,
@@ -355,7 +506,7 @@ index c2e51f5..4651c55 100644
    // Resolve current render pass
    auto& prevPass = current_render_passes()[g_recorder.currentRenderPass];
    prevPass.resolveTarget = std::move(texture);
-@@ -1063,7 +1063,9 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+@@ -1063,10 +1088,18 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
        .offset = {static_cast<float>(rect.x) / srcW, static_cast<float>(rect.y) / srcH},
        .scale = {static_cast<float>(rect.width) / srcW, static_cast<float>(rect.height) / srcH},
        .opaqueAlpha = !gx::efb_has_alpha(sourceFormat),
@@ -363,9 +514,35 @@ index c2e51f5..4651c55 100644
    };
 +  prevPass.resolveBlurred = blur.x > 0.f;
    prevPass.resolveUniformRange = push_uniform(uniforms);
++  const bool everything =
++      clears_everything(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
++  if (everything && prevPass.hasDepth && !gx::is_depth_format(resolveFormat) && !prevPass.snapshotDepthDst) {
++    prevPass.depthStoreOp = wgpu::StoreOp::Discard; // nobody reads it any more
++  }
    enqueue_pass(current_frame_packet(), g_recorder.currentRenderPass);
-   resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
-@@ -1367,7 +1369,7 @@ bool push_readback_op(std::shared_ptr<readback::Job> job, bool efbSource) {
+-  resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
++  resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue,
++                         everything);
+ }
+ 
+ void copy_disp(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+@@ -1082,8 +1115,14 @@ void copy_disp(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+         acquire_xfb(static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top), color.format).texture;
+     prevPass.xfbRect = {.x = left, .y = top, .width = right - left, .height = bottom - top};
+   }
++  const bool everything =
++      clears_everything(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
++  if (everything && prevPass.hasDepth && !prevPass.snapshotDepthDst) {
++    prevPass.depthStoreOp = wgpu::StoreOp::Discard; // nobody reads it any more
++  }
+   enqueue_pass(current_frame_packet(), g_recorder.currentRenderPass);
+-  resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue);
++  resume_pass_after_copy(prevPass, rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue,
++                         everything);
+ }
+ 
+ void clear_rect(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+@@ -1367,7 +1406,7 @@ bool push_readback_op(std::shared_ptr<readback::Job> job, bool efbSource) {
    }
    auto& frame = current_frame_packet();
    if (efbSource) {
@@ -374,6 +551,15 @@ index c2e51f5..4651c55 100644
        return false;
      }
      auto& pass = current_render_passes()[g_recorder.currentRenderPass];
+@@ -1440,7 +1479,7 @@ bool push_encoder_task(EncoderTaskId type, const void* payload, size_t payloadSi
+ 
+ template <>
+ void push_draw_command(gx::DrawData data) {
+-  push_draw_command(make_draw_command<gx::render>(data));
++  push_draw_command(make_draw_command<gx::render>(data), g_recorder.cachedScissor);
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
 diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
 index 15f52cd..48c019a 100644
 --- a/lib/gfx/recording.hpp
@@ -575,10 +761,47 @@ index 03dda46..5af0f94 100644
    uint64_t o = 0;
    const auto append = [&](const ByteBuffer& d) noexcept -> bool {
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index e846a89..0ad4362 100644
+index e846a89..993ac2c 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -807,6 +807,9 @@ void handle_aurora(ByteReader& reader) noexcept {
+@@ -3,6 +3,7 @@
+ #include "../gfx/recording.hpp"
+ #include "../internal.hpp"
+ #include "dolphin/gd/GDGeometry.h"
++#include "fifo.hpp"
+ #include "dolphin/gx/GXAurora.h"
+ #include "gx.hpp"
+ #include "pipeline.hpp"
+@@ -524,7 +525,7 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+   const auto vertexData = reader.take(totalVtxBytes);
+ 
+   vtxCount = trunc_vtx_count(prim, vtxCount);
+-  if (vtxCount == 0)
++  if (vtxCount == 0 || dropping())
+     UNLIKELY { return; }
+ 
+   const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 &&
+@@ -786,7 +787,6 @@ void handle_aurora(ByteReader& reader) noexcept {
+     const size_t idxBytes = static_cast<size_t>(indexCount) * sizeof(u16);
+     // Index data is always host-endian; push it to the GPU buffer as-is
+     const auto indexData = reader.take(idxBytes);
+-    const gfx::Range idxRange = gfx::push_indices(indexData.data(), indexData.size(), 4);
+     u32 vtxSize;
+     if (g_gxState.lastVtxFmt == fmt) {
+       vtxSize = g_gxState.lastVtxSize;
+@@ -795,8 +795,9 @@ void handle_aurora(ByteReader& reader) noexcept {
+     }
+     const u32 totalVtxBytes = vtxCount * vtxSize;
+     const auto vertexData = reader.take(totalVtxBytes);
+-    const gfx::Range vertRange = gfx::push_verts(vertexData.data(), vertexData.size(), 4);
+-    if (indexCount != 0) {
++    if (indexCount != 0 && !dropping()) {
++      const gfx::Range idxRange = gfx::push_indices(indexData.data(), indexData.size(), 4);
++      const gfx::Range vertRange = gfx::push_verts(vertexData.data(), vertexData.size(), 4);
+       push_gx_draw(prim, fmt, vtxCount, vertRange, idxRange, indexCount);
+     }
+   } else if (subCmd == GX_AURORA_DEBUG_GROUP_PUSH) {
+@@ -807,6 +808,9 @@ void handle_aurora(ByteReader& reader) noexcept {
    } else if (subCmd == GX_AURORA_DEBUG_MARKER_INSERT) {
      auto label = reader.read_string();
      gfx::insert_debug_marker(std::move(label));
@@ -588,6 +811,143 @@ index e846a89..0ad4362 100644
    } else if (subCmd == GX_AURORA_CLEAR) {
      const auto flags = reader.read<u8>();
      const gfx::ClipRect rect{
+@@ -817,7 +821,8 @@ void handle_aurora(ByteReader& reader) noexcept {
+     };
+     const GXColor color{reader.read<u8>(), reader.read<u8>(), reader.read<u8>(), reader.read<u8>()};
+     const auto z = reader.read<u32>();
+-    clear_efb(rect, (flags & 0x08) != 0, (flags & 0x01) != 0, (flags & 0x02) != 0, (flags & 0x04) != 0, color, z);
++    if (!dropping())
++      clear_efb(rect, (flags & 0x08) != 0, (flags & 0x01) != 0, (flags & 0x02) != 0, (flags & 0x04) != 0, color, z);
+   }
+ 
+   else {
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index 3c62a6d..f28205c 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -7,7 +7,10 @@
+ #include <atomic>
+ #include <cstring>
+ #include <limits>
++#include <utility>
+ #include <mutex>
++#include <unordered_map>
++#include <vector>
+ 
+ #include <tracy/Tracy.hpp>
+ 
+@@ -28,6 +31,12 @@ ProcessingMode sProcessingMode = ProcessingMode::Thread;
+ constexpr uint32_t kDrawBatchSize = 1;
+ 
+ bool sFrameActive = false;
++bool sHeld = false;
++std::atomic<bool> sDropping{false};
++uint32_t sStep = 0;                                  // counts the calls of release()
++std::unordered_map<const void*, uint32_t> sCopied;   // the step of the last copy that was made
++std::vector<const void*> sHeldCopies;
++constexpr uint32_t kRecentSteps = 10;
+ uint32_t sPendingDraws = 0;
+ std::atomic<uint64_t> sPublished{0};
+ std::atomic<uint64_t> sProcessed{0};
+@@ -129,6 +138,9 @@ void init(ProcessingMode mode) {
+   detail::sDlWritePos = 0;
+ 
+   sFrameActive = false;
++  sHeld = false;
++  sCopied.clear();
++  sHeldCopies.clear();
+   sPendingDraws = 0;
+   sStreamBase = 0;
+   sPublished.store(0, std::memory_order_relaxed);
+@@ -171,7 +183,7 @@ void write_data_grow(const void* data, uint32_t length) {
+ }
+ 
+ void publish() noexcept {
+-  if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
++  if (sHeld || !sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+ 
+@@ -192,7 +204,7 @@ DrawDoneCallback set_draw_done_callback(DrawDoneCallback callback) noexcept {
+ }
+ 
+ void finish_draw() noexcept {
+-  if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
++  if (sHeld || !sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+   if (++sPendingDraws >= kDrawBatchSize) {
+@@ -233,6 +245,7 @@ uint32_t end_display_list() {
+ bool in_display_list() { return detail::sInDisplayList; }
+ 
+ void drain() {
++  sHeld = false; // somebody waits for the commands, so they are carried out
+   if (detail::sBufferSize == 0) {
+     return;
+   }
+@@ -269,6 +282,43 @@ void drain() {
+   sPendingDraws = 0;
+ }
+ 
++void hold() noexcept {
++  drain();
++  sHeldCopies.clear();
++  sHeld = sFrameActive;
++}
++
++bool release(bool drop) {
++  const bool wasHeld = std::exchange(sHeld, false);
++  ++sStep;
++  drop = drop && wasHeld && std::ranges::all_of(sHeldCopies, [](const void* dest) {
++    const auto it = sCopied.find(dest);
++    return it != sCopied.end() && sStep - it->second <= kRecentSteps;
++  });
++  if (drop) {
++    sDropping.store(true, std::memory_order_relaxed); // the worker sees it with the commands
++    drain();
++    sDropping.store(false, std::memory_order_relaxed);
++  } else {
++    for (const void* dest : sHeldCopies) {
++      sCopied[dest] = sStep;
++    }
++    publish();
++  }
++  sHeldCopies.clear();
++  return drop;
++}
++
++void note_copy(const void* dest) {
++  if (sHeld) {
++    sHeldCopies.push_back(dest);
++  } else {
++    sCopied[dest] = sStep;
++  }
++}
++
++bool dropping() noexcept { return sDropping.load(std::memory_order_relaxed); }
++
+ const uint8_t* get_buffer_data() { return detail::sBufferData; }
+ uint32_t get_buffer_size() { return detail::sBufferSize; }
+ 
+diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
+index c7a319a..7bd9e32 100644
+--- a/lib/gx/fifo.hpp
++++ b/lib/gx/fifo.hpp
+@@ -29,6 +29,14 @@ ProcessingMode processing_mode() noexcept;
+ void init(ProcessingMode mode = ProcessingMode::Thread);
+ void shutdown();
+ 
++// Keeps the commands from here on back until release(). release(true) then processes them without their draws, clears and
++// copies, unless one of the copies is to a texture that has no recent content; its result is whether that was done.
++// Without it, or if something had to wait for the commands before, everything is drawn as usual.
++void hold() noexcept;
++bool release(bool drop);
++void note_copy(const void* dest); // called for every texture copy, on the thread that writes the commands
++bool dropping() noexcept;
++
+ void begin_frame() noexcept;
+ void end_frame() noexcept;
+ 
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
 index 257f127..4cd4816 100644
 --- a/lib/gx/gx.hpp
@@ -621,10 +981,10 @@ index 97f886f..50dec01 100644
      std::string featureList;
      for (auto featureName : requiredFeatures) {
 diff --git a/lib/webgpu/gpu_prof.cpp b/lib/webgpu/gpu_prof.cpp
-index d56193a..fda2eba 100644
+index d56193a..c39eb4f 100644
 --- a/lib/webgpu/gpu_prof.cpp
 +++ b/lib/webgpu/gpu_prof.cpp
-@@ -469,13 +469,148 @@ Zone::~Zone() {
+@@ -469,13 +469,159 @@ Zone::~Zone() {
  
  #else
  
@@ -644,7 +1004,7 @@ index d56193a..fda2eba 100644
 -void after_submit() {}
 -const wgpu::PassTimestampWrites* pass_writes(std::string_view) { return nullptr; }
 +namespace {
-+constexpr uint32_t MaxPasses = 120;
++constexpr uint32_t MaxPasses = 500;
 +constexpr uint64_t Bytes = MaxPasses * 16;
 +struct Slot {
 +  wgpu::Buffer readback;
@@ -667,6 +1027,17 @@ index d56193a..fda2eba 100644
 +void add(Slot& slot) {
 +  const auto* ts = static_cast<const uint64_t*>(slot.readback.GetConstMappedRange(0, Bytes));
 +  if (ts == nullptr || slot.names.empty()) {
++    return;
++  }
++  static const bool single = getenv("GPU_SINGLE") != nullptr; // GPU_SINGLE=1: every n-th picture as it is
++  if (single) {
++    static int seen = 0;
++    if (++seen % g_every == 0) {
++      printf("[gpu] %.3f ms in %zu passes\n", static_cast<double>(ts[slot.names.size() * 2 - 1] - ts[0]) / 1e6, slot.names.size());
++      for (size_t i = 0; i < slot.names.size(); ++i) {
++        printf("[gpu]   %.3f %s\n", static_cast<double>(ts[i * 2 + 1] - ts[i * 2]) / 1e6, slot.names[i].c_str());
++      }
++    }
 +    return;
 +  }
 +  if (g_sums.size() != slot.names.size()) { // another scene

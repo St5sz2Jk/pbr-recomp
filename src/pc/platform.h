@@ -28,6 +28,11 @@ int pc_draw_label(const unsigned char* data, int w, int h, const char* word, int
 void* pc_low_memory(unsigned size);                    // below 2 GB, zeroed, never freed; NULL if there is no room
 // Shows the picture and starts the next one
 void pc_frame(void);
+int pc_picture_number(void);         // pictures shown so far
+int pc_picture_held(void);           // 1 = this step comes too late and will hardly be shown
+unsigned pc_skipped_pictures(void); // steps of the game since the last picture that were not drawn
+int pc_shadows(void);      // settings: 2 = every picture, 1 = every second one, 0 = none
+int pc_soft_effects(void); // settings: blur and glow
 int pc_frame_number(void);                             // in 60ths of a second at every refresh rate
 // The disc's files, unpacked in a folder. Names ignore case, as on the disc.
 int pc_american_disc(void);                            // only English; the title has other numbers
