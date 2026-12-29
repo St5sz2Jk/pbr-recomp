@@ -153,6 +153,7 @@ bool menu_draw() {
   ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {0.5f, 0.5f});
   // One width for all pages: with the width left open, buttons as wide as the window let it shrink only bit by bit
   ImGui::SetNextWindowSize({std::min(height * 38, io.DisplaySize.x), 0}, ImGuiCond_Always);
+  ImGui::SetNextWindowSizeConstraints({0, 0}, {io.DisplaySize.x, io.DisplaySize.y}); // higher: with a bar to scroll
   ImGui::Begin("pbr-recomp", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
   const Settings s = settings();
   const float wide = height * 13;
@@ -169,11 +170,14 @@ bool menu_draw() {
   static const Choice rates[] = {{60, "60 (Wii)"}, {120, "120"}, {144, "144"}, {180, "180"}, {240, "240"}, {0, "Unlimited"}};
   choose("Frames per second", "fps", s.fps, rates);
   check("Show frames per second", "fps_counter", s.fps_counter);
+  ImGui::SameLine(0, height);
   check("Full screen (F11)", "fullscreen", s.fullscreen);
+  ImGui::SameLine(0, height);
   ImGui::BeginDisabled(!s.fps);
   check(s.fps ? "V-Sync" : "V-Sync (off with unlimited frames)", "vsync", s.vsync);
   ImGui::EndDisabled();
   check("High-resolution text", "sharp_text", s.sharp_text);
+  ImGui::SameLine(0, height);
   check("Smooth edges *", "antialiasing", s.antialiasing, 4, 1);
   static const Choice sharp[] = {{1, "Off (Wii)"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}};
   choose("Sharp textures *", "sharp_textures", s.sharp_textures, sharp);
@@ -181,6 +185,7 @@ bool menu_draw() {
     if (ImGui::Button("Everything low")) settings_low(true);
     ImGui::SameLine();
     if (ImGui::Button("Everything on")) settings_low(false);
+    ImGui::SameLine(0, height);
     bool less = s.low_resolutions;
     if (ImGui::Checkbox("Lower resolutions", &less)) settings_low_resolutions(less);
     static const Choice shadows[] = {{2, "Full (Wii)"}, {1, "Drawn half as often"}, {0, "Off"}};
