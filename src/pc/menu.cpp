@@ -161,13 +161,11 @@ bool menu_draw() {
   if (ImGui::BeginTabBar("pages")) {
   if (ImGui::BeginTabItem("Picture")) {
   ImGui::PushItemWidth(wide);
-  if (ImGui::Button("Low, for slow computers")) settings_low(true);
-  ImGui::SameLine();
-  if (ImGui::Button("Everything on")) settings_low(false);
   static const Choice shapes[] = {{0, "Match window"}, {133, "4:3 (Wii)"}, {160, "16:10"}, {178, "16:9"}, {239, "21:9"}, {356, "32:9"}};
   choose("Aspect ratio", "aspect", s.aspect, shapes);
-  static const Choice resolutions[] = {{0, "Match window"}, {240, "240 lines"}, {360, "360 lines"}, {1, "480 lines (Wii)"}, {720, "720 lines (720p)"}, {2, "960 lines"}, {1080, "1080 lines (1080p)"}, {3, "1440 lines (1440p)"}, {4, "1920 lines"}, {2160, "2160 lines (4K)"}, {5, "2400 lines"}, {6, "2880 lines"}};
-  choose("Resolution", "resolution", s.resolution, resolutions);
+  static const Choice resolutions[] = {{0, "Match window"}, {1, "480 lines (Wii)"}, {720, "720 lines (720p)"}, {2, "960 lines"}, {1080, "1080 lines (1080p)"}, {3, "1440 lines (1440p)"}, {4, "1920 lines"}, {2160, "2160 lines (4K)"}, {5, "2400 lines"}, {6, "2880 lines"}};
+  static const Choice lower[] = {{0, "Match window"}, {240, "240 lines"}, {360, "360 lines"}, {1, "480 lines (Wii)"}, {720, "720 lines (720p)"}, {2, "960 lines"}, {1080, "1080 lines (1080p)"}};
+  if (s.low_resolutions) choose("Resolution", "resolution", s.resolution, lower); else choose("Resolution", "resolution", s.resolution, resolutions);
   static const Choice rates[] = {{60, "60 (Wii)"}, {120, "120"}, {144, "144"}, {180, "180"}, {240, "240"}, {0, "Unlimited"}};
   choose("Frames per second", "fps", s.fps, rates);
   check("Show frames per second", "fps_counter", s.fps_counter);
@@ -176,12 +174,20 @@ bool menu_draw() {
   check(s.fps ? "V-Sync" : "V-Sync (off with unlimited frames)", "vsync", s.vsync);
   ImGui::EndDisabled();
   check("High-resolution text", "sharp_text", s.sharp_text);
-  check("Blur and glow", "soft_effects", s.soft_effects);
-  static const Choice shadows[] = {{2, "Full (Wii)"}, {1, "Drawn half as often"}, {0, "Off"}};
-  choose("Shadows", "shadows", s.shadows, shadows);
   check("Smooth edges *", "antialiasing", s.antialiasing, 4, 1);
   static const Choice sharp[] = {{1, "Off (Wii)"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}};
   choose("Sharp textures *", "sharp_textures", s.sharp_textures, sharp);
+  if (ImGui::TreeNodeEx("For lower-end systems", ImGuiTreeNodeFlags_Framed)) {
+    if (ImGui::Button("Everything low")) settings_low(true);
+    ImGui::SameLine();
+    if (ImGui::Button("Everything on")) settings_low(false);
+    bool less = s.low_resolutions;
+    if (ImGui::Checkbox("Lower resolutions", &less)) settings_low_resolutions(less);
+    static const Choice shadows[] = {{2, "Full (Wii)"}, {1, "Drawn half as often"}, {0, "Off"}};
+    choose("Shadows", "shadows", s.shadows, shadows);
+    check("Blur and glow", "soft_effects", s.soft_effects);
+    ImGui::TreePop();
+  }
   ImGui::PopItemWidth();
   if (s.antialiasing != sAtStart.antialiasing || s.sharp_textures != sAtStart.sharp_textures) ImGui::TextColored({1, 0.8f, 0.3f, 1}, "* applies after you restart the game");
   else ImGui::TextDisabled("* applies after a restart");

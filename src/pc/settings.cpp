@@ -16,6 +16,7 @@ const Entry kEntries[] = {
   {"antialiasing", &Settings::antialiasing, 1, 4, "smooth edges: 1 = off, 4 = on"},
   {"sharp_textures", &Settings::sharp_textures, 1, 16, "ground and walls seen from the side: 1 = as on the Wii, 16 = sharpest"},
   {"sharp_text", &Settings::sharp_text, 0, 1, "1 = text in the resolution of the picture, 0 = the letters of the Wii"},
+  {"low_resolutions", &Settings::low_resolutions, 0, 1, "1 = the menu offers 240 and 360 lines too, and nothing above 1080"},
   {"shadows", &Settings::shadows, 0, 2, "2 = as on the Wii, 1 = drawn half as often, 0 = none"},
   {"soft_effects", &Settings::soft_effects, 0, 1, "1 = distant things out of focus and glow around bright ones, as on the Wii. 0 = without, faster on slow computers"},
   {"fullscreen", &Settings::fullscreen, 0, 1, "1 = start in full screen. F11 changes it while playing"},
@@ -59,7 +60,7 @@ bool raspberry_pi() {
 void low(Settings& s, bool on) {
   const Settings full;
   s.resolution = on ? 360 : full.resolution; s.antialiasing = on ? 1 : full.antialiasing; s.sharp_textures = on ? 1 : full.sharp_textures;
-  s.shadows = on ? 1 : full.shadows; s.soft_effects = on ? 0 : full.soft_effects;
+  s.low_resolutions = on; s.shadows = on ? 1 : full.shadows; s.soft_effects = on ? 0 : full.soft_effects;
   if (on) s.fps = 60, s.fullscreen = 1; // a desktop that puts windows together costs a small computer much
 }
 Settings load() {
@@ -68,6 +69,7 @@ Settings load() {
   else {
     if (raspberry_pi()) low(s, true); // the first ones there; the menu changes them
     write(s, "wx"); read(s); // "wx": only if there is none
+    if (s.resolution > 9 && s.resolution < 480) s.low_resolutions = 1; // chosen before there was this setting
   }
   sFile = s;
   for (const Entry& e : kEntries) {
@@ -88,6 +90,12 @@ void settings_change(const char* name, int value) {
   for (const Entry& e : kEntries) if (!strcmp(e.name, name)) current().*e.value = sFile.*e.value = std::clamp(value, e.least, e.most);
   if (!getenv("SHOT")) write(sFile, "w");
   menu_settings_changed();
+}
+void settings_low_resolutions(bool on) { // a resolution that the menu no longer offers becomes the nearest that it does
+  const int r = settings().resolution, lines = r > 9 ? r : r * 480;
+  if (on && lines > 1080) settings_change("resolution", 1080);
+  if (!on && lines && lines < 480) settings_change("resolution", 1);
+  settings_change("low_resolutions", on);
 }
 void settings_low(bool on) {
   low(sFile, on); low(current(), on);

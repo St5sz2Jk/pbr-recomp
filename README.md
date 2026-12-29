@@ -38,7 +38,7 @@ F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run
 They can be changed in the settings.
 
 ## Settings
-All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. The menu's button "Low, for slow computers" chooses what a Raspberry Pi 4 can draw:
+All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. What a slow computer needs is in the box "For lower-end systems" on the page Picture: resolutions below the Wii's, shadows, blur and glow, and a button "Everything low", which chooses what a Raspberry Pi 4 can draw:
 
 | Setting | First value | |
 |---|---|---|
@@ -48,6 +48,7 @@ All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. The menu's b
 | `antialiasing` | 4 | 1 = off, 4 = on |
 | `sharp_textures` | 16 | 1 to 16 |
 | `sharp_text` | 1 | 1 = text in the resolution of the picture, 0 = the letters of the Wii |
+| `low_resolutions` | 0 | 1 = the menu offers 240 and 360 lines too, and nothing above 1080 |
 | `shadows` | 2 | 2 = as on the Wii, 1 = drawn half as often, 0 = none |
 | `soft_effects` | 1 | 1 = distant things out of focus and glow around bright ones, 0 = without, faster on slow computers |
 | `fullscreen` | 0 | |

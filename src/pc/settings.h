@@ -6,6 +6,7 @@ struct Settings {
   int antialiasing = 4;    // samples per pixel: 1 or 4
   int sharp_textures = 16; // anisotropic filter, 1 to 16
   int sharp_text = 1;      // letters drawn anew in the resolution of the picture
+  int low_resolutions = 0; // the menu offers less than the Wii's 480 lines, and nothing above 1080
   int shadows = 2;         // 2 = drawn for every picture, 1 = for every second one, 0 = none
   int soft_effects = 1;    // distant things out of focus and glow around bright ones, in some scenes
   int fullscreen = 0;
@@ -20,5 +21,6 @@ const Settings& settings();
 bool settings_vsync(); // whether to wait for the screen: never with unlimited pictures
 void settings_change(const char* name, int value); // at once where that is possible, and in the file
 void settings_low(bool low); // the menu's two buttons: what slow computers can draw, or everything
+void settings_low_resolutions(bool on); // changes the resolution too if the menu would no longer offer it
 float settings_scale();      // height of the picture in the Wii's 480 lines, 0 = as large as the window
 void menu_settings_changed();                      // in menu.cpp
