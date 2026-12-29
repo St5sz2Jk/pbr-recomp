@@ -10,7 +10,7 @@ namespace {
 const char* const kFile = "pbr-recomp.ini";
 struct Entry { const char* name; int Settings::*value; int least, most; const char* help; };
 const Entry kEntries[] = {
-  {"resolution", &Settings::resolution, 0, 480, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on. For slow computers also a number of lines, for example 360"},
+  {"resolution", &Settings::resolution, 0, 4320, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on. Or a number of lines from 100 on: 1080 for a 1080p screen, 360 for slow computers"},
   {"aspect", &Settings::aspect, 0, 356, "shape of the picture: 0 = like the window, 133 = 4:3 as on the Wii, 160 = 16:10, 178 = 16:9, 239 = 21:9, 356 = 32:9"},
   {"fps", &Settings::fps, 0, 480, "60 as on the Wii, or more, for example 120, 144, 180 or 240. 0 = unlimited, without vsync. With vsync there are never more than the screen can show"},
   {"antialiasing", &Settings::antialiasing, 1, 4, "smooth edges: 1 = off, 4 = on"},

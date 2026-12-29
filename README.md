@@ -42,7 +42,7 @@ All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. The menu's b
 
 | Setting | First value | |
 |---|---|---|
-| `resolution` | 0 | 0 = as large as the window, else times 640x480 (3 = 1920x1440), or a number of lines for slow computers (360) |
+| `resolution` | 0 | 0 = as large as the window, else times 640x480 (3 = 1920x1440), or a number of lines: 1080 for a 1080p screen, 360 for slow computers |
 | `aspect` | 0 | 0 = like the window, else 100 times width / height: 133, 160, 178, 239, 356. A wide picture shows more at the sides |
 | `fps` | 60 | 60, 120, 144, 180, 240 or any other up to 480; 0 = unlimited (then without vsync). Models, cameras and effects move more smoothly; menus and the game itself stay at 60 steps per second |
 | `antialiasing` | 4 | 1 = off, 4 = on |

@@ -166,7 +166,7 @@ bool menu_draw() {
   if (ImGui::Button("Everything on")) settings_low(false);
   static const Choice shapes[] = {{0, "Match window"}, {133, "4:3 (Wii)"}, {160, "16:10"}, {178, "16:9"}, {239, "21:9"}, {356, "32:9"}};
   choose("Aspect ratio", "aspect", s.aspect, shapes);
-  static const Choice resolutions[] = {{0, "Match window"}, {240, "240 lines"}, {360, "360 lines"}, {1, "480 lines (Wii)"}, {2, "960 lines"}, {3, "1440 lines"}, {4, "1920 lines"}, {5, "2400 lines"}, {6, "2880 lines"}};
+  static const Choice resolutions[] = {{0, "Match window"}, {240, "240 lines"}, {360, "360 lines"}, {1, "480 lines (Wii)"}, {720, "720 lines (720p)"}, {2, "960 lines"}, {1080, "1080 lines (1080p)"}, {3, "1440 lines (1440p)"}, {4, "1920 lines"}, {2160, "2160 lines (4K)"}, {5, "2400 lines"}, {6, "2880 lines"}};
   choose("Resolution", "resolution", s.resolution, resolutions);
   static const Choice rates[] = {{60, "60 (Wii)"}, {120, "120"}, {144, "144"}, {180, "180"}, {240, "240"}, {0, "Unlimited"}};
   choose("Frames per second", "fps", s.fps, rates);

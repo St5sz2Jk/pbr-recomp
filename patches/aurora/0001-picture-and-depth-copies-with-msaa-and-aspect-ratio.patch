@@ -129,7 +129,7 @@ index 2f74fa1..958bf8d 100644
  void VISetFrameBufferScale(float scale) { aurora::window::set_frame_buffer_scale(scale); }
  }
 diff --git a/lib/gfx/efb.cpp b/lib/gfx/efb.cpp
-index 6764311..08bc7e0 100644
+index 6764311..37940d5 100644
 --- a/lib/gfx/efb.cpp
 +++ b/lib/gfx/efb.cpp
 @@ -16,6 +16,7 @@ AuroraWindowSize g_displaySize{};
@@ -150,7 +150,22 @@ index 6764311..08bc7e0 100644
    if (!std::isfinite(size.scale) || size.scale <= 0.f) {
      size.scale = 1.f;
    }
-@@ -84,6 +88,7 @@ void initialize(const AuroraSurfaceDesc& desc) {
+@@ -50,11 +54,12 @@ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint3
+   if (size.height == 0) {
+     size.height = extent(nativeHeight / static_cast<double>(size.scale));
+   }
+-  const double baseAspect = static_cast<double>(baseWidth) / baseHeight;
++  // The locked shape itself: its width in whole pixels (853 for 16:9) would make 1919 of 1920
++  const double baseAspect = g_lockedAspect > 0.0 ? g_lockedAspect : static_cast<double>(baseWidth) / baseHeight;
+   const double nativeAspect = static_cast<double>(nativeWidth) / nativeHeight;
+ 
+   if (std::isfinite(frameBufferScale) && frameBufferScale > 0.f) {
+-    size.fb_width = extent(baseWidth * static_cast<double>(frameBufferScale));
++    size.fb_width = extent(baseHeight * baseAspect * static_cast<double>(frameBufferScale));
+     size.fb_height = extent(baseHeight * static_cast<double>(frameBufferScale));
+     if (!aspectFit) {
+       if (nativeAspect >= baseAspect) {
+@@ -84,6 +89,7 @@ void initialize(const AuroraSurfaceDesc& desc) {
    g_applied.reset();
    g_scale = 0.f;
    g_aspectFit = false;
@@ -158,7 +173,7 @@ index 6764311..08bc7e0 100644
  }
  
  void shutdown() {
-@@ -107,6 +112,16 @@ bool set_scale(float scale) {
+@@ -107,6 +113,16 @@ bool set_scale(float scale) {
    return true;
  }
  
