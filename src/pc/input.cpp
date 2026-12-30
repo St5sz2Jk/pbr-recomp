@@ -93,7 +93,7 @@ std::vector<Step> read_script() {
       rest = plus == std::string::npos ? "" : rest.substr(plus + 1);
       u32 bit = 0;
       for (auto& n : names) if (name == n.name) bit = n.bit;
-      if (!bit) { fprintf(stderr, "KEYS: unknown button %s\n", name.c_str()); exit(2); }
+      if (!bit) { fprintf(stderr, "KEYS: unknown button %s\n", name.c_str()); _Exit(2); }
       s.buttons |= bit;
     }
     steps.push_back(s);

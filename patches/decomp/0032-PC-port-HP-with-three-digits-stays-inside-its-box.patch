@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 20:57:31 -0500
+Subject: [PATCH] PC port: HP with three digits stays inside its box
+
+---
+ src/.unsorted/8006E554.cpp | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/src/.unsorted/8006E554.cpp b/src/.unsorted/8006E554.cpp
+index f0ef7ec7..b505592b 100644
+--- a/src/.unsorted/8006E554.cpp
++++ b/src/.unsorted/8006E554.cpp
+@@ -37,6 +37,12 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC // three digits went over the end of the box
++#define HP_LEFT 8
++#else
++#define HP_LEFT 0
++#endif
++
+ /* 0x8040C6A8 */ static u32 lbl_8040C6A8[3] = {0x06030000, 0x06020000, 0};
+ /* 0x8040C6B4 */ static s16 lbl_8040C6B4[18] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+ 
+@@ -1085,7 +1091,7 @@ void fn_80071020(s16 handle, Unk802540F8 *element) {
+             s32 height = quad._10[2] - quad._10[0];
+             fn_8015C308(27, reinterpret_cast<const void *>(Pokemon_GetValue(leftMon, MON_DATA_HP, NULL)));
+             fn_8015C308(28, reinterpret_cast<const void *>(Pokemon_GetValue(leftMon, MON_DATA_MAX_HP, NULL)));
+-            fn_80250134(0x2ec4, x, y - 5, width, height, color);
++            fn_80250134(0x2ec4, x - HP_LEFT, y - 5, width, height, color);
+             break;
+         }
+         case 17: {
+@@ -1121,7 +1127,7 @@ void fn_80071020(s16 handle, Unk802540F8 *element) {
+             s32 height = quad._10[2] - quad._10[0];
+             fn_8015C308(27, reinterpret_cast<const void *>(Pokemon_GetValue(leftPartnerMon, MON_DATA_HP, NULL)));
+             fn_8015C308(28, reinterpret_cast<const void *>(Pokemon_GetValue(leftPartnerMon, MON_DATA_MAX_HP, NULL)));
+-            fn_80250134(0x2ec4, x, y - 5, width, height, color);
++            fn_80250134(0x2ec4, x - HP_LEFT, y - 5, width, height, color);
+             break;
+         }
+         case 33: {
+@@ -1157,7 +1163,7 @@ void fn_80071020(s16 handle, Unk802540F8 *element) {
+             s32 height = quad._10[2] - quad._10[0];
+             fn_8015C308(27, reinterpret_cast<const void *>(Pokemon_GetValue(rightMon, MON_DATA_HP, NULL)));
+             fn_8015C308(28, reinterpret_cast<const void *>(Pokemon_GetValue(rightMon, MON_DATA_MAX_HP, NULL)));
+-            fn_80250134(0x2ec4, x, y - 5, width, height, color);
++            fn_80250134(0x2ec4, x - HP_LEFT, y - 5, width, height, color);
+             break;
+         }
+         case 45: {
+@@ -1193,7 +1199,7 @@ void fn_80071020(s16 handle, Unk802540F8 *element) {
+             s32 height = quad._10[2] - quad._10[0];
+             fn_8015C308(27, reinterpret_cast<const void *>(Pokemon_GetValue(rightPartnerMon, MON_DATA_HP, NULL)));
+             fn_8015C308(28, reinterpret_cast<const void *>(Pokemon_GetValue(rightPartnerMon, MON_DATA_MAX_HP, NULL)));
+-            fn_80250134(0x2ec4, x, y - 5, width, height, color);
++            fn_80250134(0x2ec4, x - HP_LEFT, y - 5, width, height, color);
+             break;
+         }
+         case 2:
