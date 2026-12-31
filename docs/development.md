@@ -11,6 +11,7 @@
 - `tools/build.sh --fast` skips the game code. Before the full build, `tools/tables.py` takes the tables that are built into the game from `disc/sys/main.dol`.
 - Changing game code: edit and commit in `work/decomp`, then `tools/save-patches.sh`.
 - Windows: `tools/setup-windows.sh` once, then `tools/build-windows.sh [--fast]`. `tools/run-windows.sh` runs it off-screen in Wine, with the same settings as `tools/run.sh shot`; its pictures and sound have to be the same as those of Linux.
+- On Windows (MSYS2 UCRT64) `tools/setup.sh` and `tools/build.sh` call the same two Windows scripts, without the sandbox. `.github/workflows/windows.yml` does that at GitHub with `TABLES=--empty`, so no disc is needed.
 - Newer decomp: `tools/update-decomp.sh`.
 - Everything runs in a sandbox (bubblewrap) without network, see `tools/env.sh`.
 

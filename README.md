@@ -24,10 +24,23 @@ Early, but playable: the introduction, Battle Passes, menus, saving, and battles
 F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run/saves`.
 
 ### Windows (first version)
-**Tested in Wine, and it runs on one real Windows laptop so far.** Reports from other PCs are welcome. The program is built on Linux; the Linux system inside Windows (WSL) should do as well, which nobody has tried yet.
-1. Do steps 1 to 4 above, and install the MinGW-w64 compiler and lld (Arch: `mingw-w64-gcc lld`).
-2. `tools/setup-windows.sh`, then `tools/build-windows.sh`
-3. Take the folder `work/win/pbr-recomp` to the Windows PC, put your `disc/files` into its folder `disc`, and start `pbr-recomp.exe`. It needs Windows 10 (1903) or newer and a graphics driver with Vulkan. Settings, saves, mods and the log are in the same folder.
+**It runs on one real Windows laptop so far.** Reports from other PCs are welcome. It needs Windows 10 (1903) or newer and a graphics driver with Vulkan.
+
+**Build it on Windows:**
+1. Install [MSYS2](https://www.msys2.org) and open "MSYS2 UCRT64" from the start menu. Everything below goes into that window.
+2. ```
+   pacman -Syu --needed git mingw-w64-ucrt-x86_64-{gcc,clang,lld,cmake,ninja,python}
+   ```
+   If the window closes itself to finish an update, open it again and repeat this line.
+3. Get the code into a folder without spaces in its path, for example `cd /c && git clone https://github.com/St5sz2Jk/pbr-recomp && cd pbr-recomp`, and unpack your disc into its folder `disc` (step 3 above).
+4. `tools/setup.sh`, then `tools/build.sh`
+5. `cp -r disc/files work/win/pbr-recomp/disc/`, then start `work/win/pbr-recomp/pbr-recomp.exe`
+
+There is no sandbox around the build on Windows, unlike on Linux. GitHub builds this way after every change, but without a disc; a complete build on Windows has not been tried yet.
+
+**Or build it on Linux:** do steps 1 to 4 at the top, install the MinGW-w64 compiler and lld (Arch: `mingw-w64-gcc lld`), then `tools/setup-windows.sh` and `tools/build-windows.sh`. Take the folder `work/win/pbr-recomp` to the Windows PC and put your `disc/files` into its folder `disc`.
+
+Settings, saves, mods and the log are in the same folder as the program.
 
 The program contains tables from your disc, so please do not share it. Mods that replace files should work as on Linux (not tested yet); mods with program code (the team editor) do not work on Windows yet.
 
