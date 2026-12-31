@@ -22,7 +22,8 @@ cd "$AURORA_BUILD"
 # -no-pie: the game's code and variables have to be at low addresses, see docs/design.md
 # the same libraries as Aurora's own example
 L=$(ninja -t commands simple | tail -1 | grep -o ' -o examples/simple .*' | sed 's/ -o examples.simple//; s/ && :.*//')
-[ -z "$WINDOWS" ] || L=$(ninja -t commands simple | tail -1 | sed 's/.*examples.simple.exe//; s/ && .*//; s/-Wl,--out-implib,[^ ]*//')
+[ -z "$WINDOWS" ] || L=$(awk '/^build examples.simple\.exe/ { on = 1 } on && /^  LINK_LIBRARIES = / { sub(/^  LINK_LIBRARIES = /, ""); print; exit }' build.ninja | sed 's/\$\(.\)/\1/g; s|\\|/|g')
+[ -n "$L" ] || { echo "link.sh: no list of libraries in $AURORA_BUILD"; exit 1; }
 AL='-Wl,--start-group libaurora_mtx.a libaurora_os.a libaurora_vi.a libaurora_core.a libaurora_gx.a libaurora_kpad.a libaurora_wpad.a libaurora_pad.a libaurora_si.a -Wl,--end-group'
 # mods with code may use the game's own functions and variables (not those of the menu toolkit or of the system)
 { echo '{'; nm -g --defined-only -f posix "$O/libgame_renamed.a" "$O"/game_*.o 2>/dev/null | awk 'NF >= 2 && ($1 ~ /^_Z/ && $1 !~ /^_Z(S|NS[a-z]|NKS[a-z]|T|n|d)/ || $1 ~ /^(lbl|fn|s?[A-Z][A-Za-z0-9]*)_/) { print "\"" $1 "\";" }' | sort -u; echo '};'; } > "$O/exports.txt"
