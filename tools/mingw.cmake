@@ -2,10 +2,14 @@
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
 set(T x86_64-w64-mingw32)
-# headers that Windows programs write with capital letters
+# headers that Windows programs write with capital letters; on Windows itself these would include themselves
+set(I "-isystem ${CMAKE_CURRENT_LIST_DIR}/mingw-include")
+if (NOT CMAKE_HOST_WIN32)
+  set(I "${I} -isystem ${CMAKE_CURRENT_LIST_DIR}/mingw-include/capitals")
+endif ()
 foreach (L C CXX)
   set(CMAKE_${L}_COMPILER_TARGET ${T})
-  set(CMAKE_${L}_FLAGS_INIT "-D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000000 -isystem ${CMAKE_CURRENT_LIST_DIR}/mingw-include -Wno-ignored-attributes")
+  set(CMAKE_${L}_FLAGS_INIT "-D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000000 ${I} -Wno-ignored-attributes")
 endforeach ()
 set(CMAKE_C_COMPILER clang)
 set(CMAKE_CXX_COMPILER clang++)
