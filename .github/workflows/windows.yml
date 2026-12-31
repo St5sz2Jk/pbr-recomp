@@ -1,0 +1,31 @@
+# Builds the Windows version on Windows. Without a disc: its tables are zeros, so the result is only for checking the code
+# and is not kept.
+name: Windows
+on:
+  push:
+    branches: [main, windows-native]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-lld mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+      - name: Set up
+        run: tools/setup.sh
+      - name: Build
+        run: TABLES=--empty tools/build.sh
+      - name: Start it
+        run: CHECK_FILES=1 work/win/pbr-recomp/pbr-recomp.exe < /dev/null

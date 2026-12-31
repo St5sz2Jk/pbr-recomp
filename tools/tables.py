@@ -7,7 +7,7 @@ its tables have other row numbers, sound numbers and group numbers; they are tur
 import hashlib, re, struct, sys
 from pathlib import Path
 
-dol = open(sys.argv[1], 'rb').read(); out = Path(sys.argv[2])
+dol = b'' if sys.argv[1] == '--empty' else open(sys.argv[1], 'rb').read(); out = Path(sys.argv[2])
 config = Path(__file__).resolve().parent.parent / 'work/decomp/config/RPBP01'
 
 
@@ -65,7 +65,9 @@ def american():
 
 
 data = {}
-if hashlib.sha1(dol).hexdigest() == 'ffcd539d239722b8bb27e45c9ad4aacc818c8933':
+if not dol:
+    pass  # zeros, only to check that everything compiles
+elif hashlib.sha1(dol).hexdigest() == 'ffcd539d239722b8bb27e45c9ad4aacc818c8933':
     data = {name: at(*symbols[name]) for name in headers}
 elif len(dol) == 4500256 and struct.unpack('>II', at(0x8043DCD0, 8)) == (2314, 8):
     data = {'DSPInitCode': at(0x80415DA0, 0x80), 'axDspSlave': at(0x80427740, 0x2000), 'lbl_8044E5E0': at(0x8043D880, 0x244), 'lbl_8044E9E8': at(0x8043DC88, 0x43), 'lbl_80458DC8': at(0x80442580, 0x118)}

@@ -1,17 +1,17 @@
 #!/bin/bash
-# setup-windows.sh: gets what a Windows build made on Linux needs, into work/win. Run setup.sh first.
+# setup-windows.sh: gets what a Windows build needs, into work/win. On Linux run setup.sh first; on Windows setup.sh calls this.
 # Dawn and SDL are the official ready-made ones. Needs clang, lld and the MinGW-w64 libraries.
 set -e; . "$(dirname "$0")/env.sh"
 W=$R/work/win; mkdir -p "$W/dl"
 get() { # file, address, checksum, folder
     [ -d "$W/dl/$4" ] && return
     [ -f "$W/dl/$1" ] || curl -fsSL -o "$W/dl/$1" "$2/$1"
-    echo "$3  $W/dl/$1" | sha256sum -c --quiet; mkdir -p "$W/dl/$4"; tar xzf "$W/dl/$1" -C "$W/dl/$4"
+    echo "$3  $W/dl/$1" | sha256sum -c --quiet; mkdir -p "$W/dl/$4"; tar xzf - -C "$W/dl/$4" < "$W/dl/$1"
 }
 get dawn-windows-amd64.tar.gz https://github.com/encounter/dawn/releases/download/v20260807.225922 42a7a295c87b2e8a36312e2f84a5823aac63325e8e1d271bc7ced6f83bfb075f dawn
 get SDL3-devel-3.4.20-mingw.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.20 d2d3bf3fb97a90b22e908a306d7362631ef1bab229d988fe6669595dc29cd9ed sdl
 if [ ! -d "$W/aurora" ]; then
-    git clone -q "$AURORA_REPO" "$W/aurora"; git -C "$W/aurora" checkout -q "$AURORA_COMMIT"
+    git clone -q -c core.autocrlf=false "$AURORA_REPO" "$W/aurora"; git -C "$W/aurora" checkout -q "$AURORA_COMMIT"
     git -C "$W/aurora" apply "$R"/patches/aurora/*.patch
 fi
 if [ ! -f "$W/aurora-build/build.ninja" ]; then

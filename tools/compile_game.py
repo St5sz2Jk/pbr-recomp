@@ -16,11 +16,11 @@ if windows:
 
 
 def build(f):
-    o = obj / (str(f).replace('/', '__') + '.o')
+    o = obj / (f.as_posix().replace('/', '__') + '.o')
     o.unlink(missing_ok=True)
     lang = ['clang++', '-std=gnu++98', '-fno-exceptions', '-fno-operator-names'] if f.suffix == '.cpp' else ['clang', '-std=gnu99', '-Ilibs/RVL_SDK/include/private']
-    r = subprocess.run(lang + flags + ['-c', str(f), '-o', str(o)], cwd=tree, capture_output=True, text=True, errors='replace')
-    return str(f), o, r
+    r = subprocess.run(lang + flags + ['-c', f.as_posix(), '-o', o.as_posix()], cwd=tree, capture_output=True, text=True, errors='replace')
+    return f.as_posix(), o, r
 
 
 libraries = ['nw4r/src/snd/*.cpp', 'nw4r/src/ut/ut_*Stream.cpp', 'nw4r/src/ut/ut_LinkList.cpp', 'RVL_SDK/src/ax/*.c', 'RVL_SDK/src/axfx/*.c']
@@ -28,7 +28,7 @@ files = sorted(p.relative_to(tree) for p in (tree / 'src').rglob('*') if p.suffi
 files += sorted(p.relative_to(tree) for l in libraries for p in (tree / 'libs').glob(l) if p.name != 'ut_CharStrmReader.cpp')
 with ThreadPoolExecutor(os.cpu_count()) as pool:
     results = list(pool.map(build, files))
-good = [str(o) for _, o, r in results if r.returncode == 0]
+good = [o.as_posix() for _, o, r in results if r.returncode == 0]
 bad = {f: r for f, _, r in results if r.returncode}
 print(len(good), 'of', len(files), 'game files compiled')
 for f in sorted(expected - set(bad)):
@@ -37,5 +37,8 @@ for f in sorted(set(bad) - expected):
     print('NEW FAILURE', f, '\n  ', '\n   '.join(re.findall(r'.*error:.*', bad[f].stderr)[:5]))
 lib = out / 'libgame.a'
 lib.unlink(missing_ok=True)
-subprocess.run(['ar', 'rcs', str(lib)] + good, check=True)
+# as a list in a file: Windows does not allow such long commands
+names = out / 'libgame.txt'
+names.write_text('\n'.join('"%s"' % o for o in good))
+subprocess.run(['ar', 'rcs', lib.as_posix(), '@' + names.as_posix()], check=True)
 sys.exit(bool(set(bad) - expected))

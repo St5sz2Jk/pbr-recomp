@@ -2,11 +2,12 @@
 # setup.sh: gets the pinned decomp and Aurora and applies our patches. Needs network only for this step.
 set -e; . "$(dirname "$0")/env.sh"
 if [ ! -d work/decomp ]; then
-    git clone -q "$DECOMP_REPO" work/decomp
+    git clone -q -c core.autocrlf=false "$DECOMP_REPO" work/decomp
     git -C work/decomp checkout -q -b pc "$DECOMP_COMMIT"
     git -C work/decomp -c user.name="${GIT_COMMITTER_NAME:-pbr-recomp}" -c user.email="${GIT_COMMITTER_EMAIL:-pbr-recomp@localhost}" am -q "$R"/patches/decomp/*.patch
 fi
 echo "decomp: $(git -C work/decomp rev-list --count "$DECOMP_COMMIT"..pc) patches on ${DECOMP_COMMIT:0:8}"
+[ "$OS" != Windows_NT ] || exec bash tools/setup-windows.sh
 if [ ! -d "$AURORA_DIR" ]; then
     git clone -q "$AURORA_REPO" "$AURORA_DIR"; git -C "$AURORA_DIR" checkout -q "$AURORA_COMMIT"
     git -C "$AURORA_DIR" apply "$R"/patches/aurora/*.patch

@@ -2,9 +2,9 @@
 # Runs inside the sandbox (see build.sh): compiles the port's own files and links everything to work/out/pbr-recomp,
 # or with WINDOWS=1 to work/win/out/pbr-recomp.exe
 set -e
-R=$PWD; O=$R/work/out; EXE=pbr-recomp; T=; TG=; TO=; TS=; OBJCOPY=objcopy; AR=ar
+R=$PWD; [ "$OS" != Windows_NT ] || R=$(cygpath -m "$PWD"); O=$R/work/out; EXE=pbr-recomp; T=; TG=; TO=; TS=; OBJCOPY=objcopy; AR=ar
 [ -z "$WINDOWS" ] || { O=$R/work/win/out; EXE=pbr-recomp.exe; M=x86_64-w64-mingw32; T="--target=$M -D_WIN32_WINNT=0x0A00"; TG="--target=$M -mno-ms-bitfields"; TS=--windows
-    OBJCOPY=$M-objcopy; AR=$M-ar; AURORA_DIR=$R/work/win/aurora; AURORA_BUILD=$R/work/win/aurora-build; }
+    P=$M-; [ "$OS" != Windows_NT ] || P=; OBJCOPY=${P}objcopy; AR=${P}ar; AURORA_DIR=$R/work/win/aurora; AURORA_BUILD=$R/work/win/aurora-build; }
 G="$(tr '\n' ' ' < tools/game-flags.txt) $TG -I$R/work/gen"
 python3 tools/table_layouts.py work/decomp work/gen/table_layouts.inc
 cd "$R/work/decomp"
@@ -30,7 +30,7 @@ if [ -z "$WINDOWS" ]; then
 link() { clang++ -m64 -no-pie -Wl,--dynamic-list="$O/exports.txt" -Wl,--gc-sections -Wl,-z,muldefs "$O"/pc_*.o "$O"/game_*.o -Wl,--start-group $1 "$O/libgame_renamed.a" "$O/libsdk.a" -Wl,--end-group $L $AL -Wl,--no-demangle -o "$O/$EXE" 2> "$O/link.log" || true; }
 else
 # low addresses as well: a fixed place below 2 GB. The manifest makes UTF-8 the encoding of file names and settings.
-x86_64-w64-mingw32-windres "$R/tools/windows.rc" -I "$R/tools" -O coff -o "$O/windows.o"
+${P}windres "$R/tools/windows.rc" -I "$R/tools" -O coff -o "$O/windows.o"
 link() { clang++ $T -fuse-ld=lld -static -pthread -Wl,--subsystem,windows -Wl,--disable-dynamicbase,--disable-high-entropy-va,--image-base,0x10000000 -Wl,--gc-sections -Wl,--allow-multiple-definition -Wl,--error-limit=0 "$O"/pc_*.o "$O"/game_*.o "$O/windows.o" -Wl,--start-group $1 "$O/libgame_renamed.a" "$O/libsdk.a" -Wl,--end-group $L $AL -Wl,--no-demangle -o "$O/$EXE" 2> "$O/link.log" || true; }
 fi
 rm -f "$O/$EXE"; link
