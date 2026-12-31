@@ -24,7 +24,7 @@ Early, but playable: the introduction, Battle Passes, menus, saving, and battles
 F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run/saves`.
 
 ### Windows (first version)
-**So far it has only been tested in Wine, not on a real Windows PC.** Reports are welcome. The program is built on Linux; the Linux system inside Windows (WSL) should do as well, which nobody has tried yet.
+**Tested in Wine, and it runs on one real Windows laptop so far.** Reports from other PCs are welcome. The program is built on Linux; the Linux system inside Windows (WSL) should do as well, which nobody has tried yet.
 1. Do steps 1 to 4 above, and install the MinGW-w64 compiler and lld (Arch: `mingw-w64-gcc lld`).
 2. `tools/setup-windows.sh`, then `tools/build-windows.sh`
 3. Take the folder `work/win/pbr-recomp` to the Windows PC, put your `disc/files` into its folder `disc`, and start `pbr-recomp.exe`. It needs Windows 10 (1903) or newer and a graphics driver with Vulkan. Settings, saves, mods and the log are in the same folder.
