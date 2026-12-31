@@ -118,7 +118,7 @@ static void begin_frame() {
 void pc_frame(void) {
   // a test run reads the picture 20 frames before its end, so that it has arrived by then
   if (sShot && sFrame == sLast - 20) AuroraReadbackCaptureColor(sStream, 1, &sWidth, &sHeight);
-  if (sShot) more_pictures();
+  if (sStream) more_pictures(); // WINDOW_PICTURES=1: EVERY and FROM work in a window too
   const bool leave = menu_draw();
   aurora_end_frame();
   if (leave) quit();
@@ -163,7 +163,7 @@ static void run() {
   if (!sShot) VISetWindowTitle("Pok\u00e9mon Battle Revolution PC");
   AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT); // keeps the shape; bars fill the rest of the window
   AuroraSetDrawsBlocking(true); // wait for a new shader; otherwise what needs it is missing (black) for some frames
-  if (sShot) sStream = AuroraReadbackCreateStream();
+  if (sShot || getenv("WINDOW_PICTURES")) sStream = AuroraReadbackCreateStream();
   sLast = sShot ? 20 + pictures(demo_env("FRAME", 40)) + demo_env("PICTURE", 0) : 0; // PICTURE=n: n pictures after FRAME
   begin_frame();
   if (argc == 1) { pbr_convertBuiltInTables(); game_main(); quit(); }
@@ -174,8 +174,34 @@ static void run() {
   sFrame = sSixtieths = 0; // the start of the renderer shows some empty frames
   for (int frame = 0;; frame++) { GXSetCopyClear(GXColor{120, 170, 205, 255}, GX_MAX_Z24); game_frame(frame); pc_frame(); OSYieldThread(); }
 }
+#ifdef _WIN32
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <SDL3/SDL_messagebox.h>
+// There is no start script on Windows: everything lies next to the program, unless the environment says otherwise.
+static void windows_start() {
+  _setmode(_fileno(stdin), _O_BINARY);
+  if (getenv("SHOT") || getenv("CHECK_FILES")) return;
+  SetCurrentDirectoryA(SDL_GetBasePath());
+  if (_fileno(stdout) < 0 || _fileno(stderr) < 0) remove("pbr-recomp.log");
+  if (_fileno(stdout) < 0) { freopen("pbr-recomp.log", "a", stdout); setvbuf(stdout, nullptr, _IONBF, 0); }
+  if (_fileno(stderr) < 0) { freopen("pbr-recomp.log", "a", stderr); setvbuf(stderr, nullptr, _IONBF, 0); }
+  if (!getenv("DISC_FILES")) _putenv("DISC_FILES=disc/files");
+  if (!getenv("MODS_DIR")) _putenv("MODS_DIR=mods");
+  if (!getenv("SAVE_DIR")) _putenv("SAVE_DIR=saves");
+  CreateDirectoryA("user", nullptr); CreateDirectoryA("cache", nullptr); CreateDirectoryA("mods", nullptr);
+  if (GetFileAttributesA(getenv("DISC_FILES")) == INVALID_FILE_ATTRIBUTES) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "pbr-recomp", "The files of the game are missing.\n\nUnpack your own disc of Pok\u00e9mon Battle Revolution (for example with Dolphin: Properties, Filesystem, Extract Entire Disc) into a folder named \"disc\" next to this program, so that there is a folder disc\\files.", nullptr);
+    _exit(1);
+  }
+}
+#endif
 int main(int count, char* args[]) {
   argc = count; argv = args;
+#ifdef _WIN32
+  windows_start();
+#endif
   run_on_low_stack(run);
   return 0;
 }

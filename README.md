@@ -7,7 +7,7 @@ A native PC port of Pokémon Battle Revolution (Wii), built from the [matching d
 ## State
 Early, but playable: the introduction, Battle Passes, menus, saving, and battles in the first colosseum, with music, effects and announcer. Higher resolutions, wide screens, 60 to 240 fps or unlimited, sharp text, anti-aliasing, speed-up button, changeable controls, mods.
 
-**Missing:** videos, everything with a network or a DS, the HOME menu, the speaker of the Wii Remote, surround sound. The other colosseums and double battles are not tested yet. Only Linux for now, 64-bit; the code keeps Windows, macOS and Android in mind, see `docs/design.md`.
+**Missing:** videos, everything with a network or a DS, the HOME menu, the speaker of the Wii Remote, surround sound. The other colosseums and double battles are not tested yet. 64-bit Linux, and Windows as a first version (below). The code keeps macOS and Android in mind, see `docs/design.md`.
 
 ## How to run it
 1. **Install** git, python, clang, cmake, ninja, bubblewrap and the development files of your desktop (Vulkan, Wayland, X11, PipeWire or PulseAudio). The game window needs a Wayland session. Arch: `sudo pacman -S --needed git python clang cmake ninja bubblewrap vulkan-headers wayland-protocols libxkbcommon libxcursor libxi libxrandr libxss libpipewire`
@@ -22,6 +22,14 @@ Early, but playable: the introduction, Battle Passes, menus, saving, and battles
 5. **Play:** `tools/run.sh window`
 
 F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run/saves`.
+
+### Windows (first version)
+**So far it has only been tested in Wine, not on a real Windows PC.** Reports are welcome. The program is built on Linux; the Linux system inside Windows (WSL) should do as well, which nobody has tried yet.
+1. Do steps 1 to 4 above, and install the MinGW-w64 compiler and lld (Arch: `mingw-w64-gcc lld`).
+2. `tools/setup-windows.sh`, then `tools/build-windows.sh`
+3. Take the folder `work/win/pbr-recomp` to the Windows PC, put your `disc/files` into its folder `disc`, and start `pbr-recomp.exe`. It needs Windows 10 (1903) or newer and a graphics driver with Vulkan. Settings, saves, mods and the log are in the same folder.
+
+The program contains tables from your disc, so please do not share it. Mods that replace files should work as on Linux (not tested yet); mods with program code (the team editor) do not work on Windows yet.
 
 ## Controls
 | Wii Remote | Keyboard and mouse | Gamepad |

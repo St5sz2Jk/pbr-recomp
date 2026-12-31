@@ -22,3 +22,7 @@ KPADRead pbr_KPADRead
 WPADProbe pbr_WPADProbe
 __fpclassifyf pbr_fpclassifyf
 __fpclassifyd pbr_fpclassifyd
+_Znwy game_Znwy
+_Znay game_Znay
+_ZdlPvy game_ZdlPvy
+_ZdaPvy game_ZdaPvy

@@ -1,0 +1,36 @@
+--- a/cmake/aurora_core.cmake
++++ b/cmake/aurora_core.cmake
+@@ -47,7 +47,11 @@
+ 
+ if (CMAKE_SYSTEM_NAME STREQUAL Windows)
+     # stuff for fetching system info.
+-    target_link_libraries(aurora_core PRIVATE wbemuuid.lib comsuppw.lib ntdll.lib DXGI.lib)
++    if (MINGW)
++        target_link_libraries(aurora_core PRIVATE wbemuuid ntdll dxgi ole32 oleaut32)
++    else ()
++        target_link_libraries(aurora_core PRIVATE wbemuuid.lib comsuppw.lib ntdll.lib DXGI.lib)
++    endif ()
+ elseif (APPLE)
+     target_sources(aurora_core PRIVATE lib/system_info_mac.mm)
+     target_link_libraries(aurora_core PRIVATE "-framework Foundation")
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -727,6 +727,10 @@
+         .enabledToggleCount = instanceToggles.size(),
+         .enabledToggles = instanceToggles.data(),
+     }};
++#ifdef __MINGW32__
++    // The prebuilt Dawn for Windows comes from another compiler: only its C interface can be used
++    instanceDescriptor.nextInChain = &instanceTogglesDescriptor;
++#else
+     dawn::native::DawnInstanceDescriptor dawnInstanceDescriptor{};
+     dawnInstanceDescriptor.nextInChain = &instanceTogglesDescriptor;
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+@@ -742,6 +746,7 @@
+ #endif
+     instanceDescriptor.nextInChain = &dawnInstanceDescriptor;
+ #endif
++#endif
+     g_instance = wgpu::CreateInstance(&instanceDescriptor);
+     if (!g_instance) {
+       Log.error("Failed to create WebGPU instance");

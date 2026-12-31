@@ -5,9 +5,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-tree, obj, out = root / 'work/decomp', root / 'work/obj', root / 'work/out'
+windows = '--windows' in sys.argv  # objects and library in work/win instead
+base = root / ('work/win' if windows else 'work')
+tree, obj, out = root / 'work/decomp', base / 'obj', base / 'out'
+obj.mkdir(parents=True, exist_ok=True); out.mkdir(parents=True, exist_ok=True)
 expected = {l.split('#')[0].strip() for l in open(root / 'tools/not-compiled.txt')} - {''}
 flags = open(root / 'tools/game-flags.txt').read().split() + ['-I' + str(root / 'work/gen')]
+if windows:
+    flags += ['--target=x86_64-w64-mingw32', '-mno-ms-bitfields']
 
 
 def build(f):

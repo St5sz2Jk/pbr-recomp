@@ -35,7 +35,11 @@ void demo_missing(const char* name) {
   if (n < 2048) seen[n++] = name;
   fprintf(stderr, "[missing] %s called\n", name);
 }
+#ifdef _WIN32
+#define J(a, b) __asm__(".text\n.globl " #a "\n" #a ": jmp " #b "\n");
+#else
 #define J(a, b) __asm__(".globl " #a "\n.type " #a ",@function\n" #a ": jmp " #b "\n");
+#endif
 J(PSMTXConcat, C_MTXConcat) J(PSMTXCopy, C_MTXCopy) J(PSMTXIdentity, C_MTXIdentity) J(PSMTXInverse, C_MTXInverse) J(PSMTXInvXpose, C_MTXInvXpose)
 J(PSMTXMultVec, C_MTXMultVec) J(PSMTXMultVecSR, C_MTXMultVecSR) J(PSMTXQuat, C_MTXQuat) J(PSMTXRotAxisRad, C_MTXRotAxisRad) J(PSMTXRotRad, C_MTXRotRad)
 J(PSMTXScale, C_MTXScale) J(PSMTXScaleApply, C_MTXScaleApply) J(PSMTXTrans, C_MTXTrans) J(PSMTXTransApply, C_MTXTransApply) J(PSMTXTranspose, C_MTXTranspose)

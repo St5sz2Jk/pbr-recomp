@@ -45,7 +45,9 @@ Network (`network.cpp`). Functions that nobody wrote yet print `[missing] NAME c
 # Rules for Windows
 - `long` has 32 bits on Windows and 64 on Linux: use the fixed-size types.
 - System calls only in `src/pc`. No POSIX call without a Windows version next to it.
-- The build has to move from shell scripts to CMake; the sandbox scripts are only for development on Linux.
+- Built on Linux with clang and MinGW-w64, because its C++ names are those of Linux (`tools/rename-symbols.txt`, `tools/stubs.py`). Only `size_t` has another letter: `_Znwy` instead of `_Znwm`. Dawn is the prebuilt one from another compiler, so only its C interface can be used.
+- The program is loaded at 0x10000000 and asks for its memory below 2 GB address by address (`low_memory.cpp`). Not `/LARGEADDRESSAWARE:NO`: the graphics driver would have to fit in there too. Windows puts the stacks of its own fibers above 4 GB, so `win_stack.cpp` changes stacks itself.
+- Still to do: mods with program code. The program has to export the game's functions, and a DLL reaches variables of the program only with `dllimport` or low addresses.
 
 # macOS and Android
 Nobody works on them now. This is what whoever starts will find.
@@ -75,4 +77,4 @@ About 600 places cast between pointers and 32-bit integers. Compiling does not m
 - The game's own `stdio.h` is not the PC's: print only from `src/pc`.
 - Code under `#ifdef __MWERKS__` can leave a function empty on the PC, which returns garbage without any error (number conversions, `fabs`). Check with `-Wuninitialized -Wreturn-type`.
 - Without the 32-bit limits, `size_t` changes the names of operator new and delete (`tools/rename-symbols.txt`).
-- Windows: `src/pc/low_memory.cpp` has a branch that was never built, and neither was the Windows part of `src/pc/fiber.cpp`. `tools/link.sh`, `tools/stubs.py` and the jumps in `src/pc/system.c` are for Linux only.
+- Two runs of a battle differ, on Linux as well: the battle is random. Compare pictures only up to its start.
