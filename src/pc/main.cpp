@@ -89,9 +89,21 @@ static void save_picture(int id, const char* name) {
   for (u32 i = 0; i < sWidth * sHeight; i++) fwrite(px + i * 4, 1, 3, f);
   fclose(f); free(px); fflush(stdout);
 }
+#ifdef _WIN32
+extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void*, unsigned);
+extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
+#endif
+// Ends at once. On Windows _exit would still run the destructors in the DLLs of the mods, whose threads are gone by then
+[[noreturn]] static void end_now() {
+  fflush(nullptr);
+#ifdef _WIN32
+  TerminateProcess(GetCurrentProcess(), 0);
+#endif
+  _exit(0);
+}
 [[noreturn]] static void quit() {
   if (sShot) save_picture(1, "shot.ppm");
-  pc_audio_close(); fflush(stdout); aurora_shutdown(); _exit(0); // the game's destructors expect the console
+  pc_audio_close(); fflush(stdout); aurora_shutdown(); end_now(); // the game's destructors expect the console
 }
 // EVERY=n: a picture shot-FRAME.ppm every n frames from FROM on
 static void more_pictures() {
@@ -184,7 +196,8 @@ static void run() {
 static void windows_start() {
   _setmode(_fileno(stdin), _O_BINARY);
   if (getenv("SHOT") || getenv("CHECK_FILES")) return;
-  SetCurrentDirectoryA(SDL_GetBasePath());
+  // RUN_FOLDER: another folder for settings, saves and caches, for a second game with mods of its own (the auto battler)
+  SetCurrentDirectoryA(getenv("RUN_FOLDER") ? getenv("RUN_FOLDER") : SDL_GetBasePath());
   if (_fileno(stdout) < 0 || _fileno(stderr) < 0) remove("pbr-recomp.log");
   if (_fileno(stdout) < 0) { freopen("pbr-recomp.log", "a", stdout); setvbuf(stdout, nullptr, _IONBF, 0); }
   if (_fileno(stderr) < 0) { freopen("pbr-recomp.log", "a", stderr); setvbuf(stderr, nullptr, _IONBF, 0); }

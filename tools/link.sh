@@ -37,6 +37,12 @@ fi
 rm -f "$O/$EXE"; link
 python3 "$R/tools/stubs.py" "$O/link.log" "$O/stubs.s" $TS; clang $T -c "$O/stubs.s" -o "$O/stubs.o"
 link "$O/stubs.o"
+if [ -n "$WINDOWS" ]; then
+    # the list for the mods: what the program really has of it, code and variables apart; mods are linked with libgame-exports.a
+    ${P}nm --defined-only "$O/$EXE" | python3 "$R/tools/exports.py" "$O/exports.txt" > "$O/exports.def"
+    L="$O/exports.def $L"; link "$O/stubs.o"
+    ${P}dlltool -m i386:x86-64 -d "$O/exports.def" -l "$O/libgame-exports.a"
+fi
 [ -f "$O/$EXE" ] || { grep -vE 'in function|warning' "$O/link.log" | head -20; exit 1; }
 mkdir -p "$O/resources"; cp "$R"/resources/* "$O/resources/"
 [ -z "$WINDOWS" ] || cp "$R"/work/win/dl/dawn/bin/*.dll "$R"/work/win/dl/sdl/SDL3-*/x86_64-w64-mingw32/bin/SDL3.dll "$O/"

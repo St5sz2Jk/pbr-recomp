@@ -42,7 +42,7 @@ There is no sandbox around the build on Windows, unlike on Linux. GitHub builds 
 
 Settings, saves, mods and the log are in the same folder as the program.
 
-The program contains tables from your disc, so please do not share it. Mods that replace files should work as on Linux (not tested yet); mods with program code (the team editor) do not work on Windows yet.
+The program contains tables from your disc, so please do not share it. Mods work as on Linux, also those with program code if they have a file for Windows (`code/windows-x86_64.dll`); so far tested in Wine.
 
 ## Controls
 | Wii Remote | Keyboard and mouse | Gamepad |
@@ -86,7 +86,7 @@ Put the folder of a mod into `mods`, switch it on in the menu (F1, page Mods), a
 
 A file in `files` is used in place of the disc's file with the same path. If two mods change the same file, the lower one in the list wins.
 
-A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so`. The menu says so for each mod that does. Such code can do whatever a program can, so only switch on mods from people you trust. How to write one is in `docs/mods.md`.
+A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so` and `windows-x86_64.dll`. The menu says so for each mod that does. Such code can do whatever a program can, so only switch on mods from people you trust. How to write one is in `docs/mods.md`.
 
 **Mods to try**
 - [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor): your own teams in your Battle Passes or the Rental Passes, with a page in the menu for Pokémon, forms, moves, abilities, items, natures, IVs and EVs. It also edits the Pokémon in the boxes of your save.

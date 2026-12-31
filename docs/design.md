@@ -47,7 +47,7 @@ Network (`network.cpp`). Functions that nobody wrote yet print `[missing] NAME c
 - System calls only in `src/pc`. No POSIX call without a Windows version next to it.
 - Built on Linux with clang and MinGW-w64, because its C++ names are those of Linux (`tools/rename-symbols.txt`, `tools/stubs.py`). Only `size_t` has another letter: `_Znwy` instead of `_Znwm`. Dawn is the prebuilt one from another compiler, so only its C interface can be used.
 - The program is loaded at 0x10000000 and asks for its memory below 2 GB address by address (`low_memory.cpp`). Not `/LARGEADDRESSAWARE:NO`: the graphics driver would have to fit in there too. The first call reserves 768 MB before the graphics start, because some drivers take 1 GB down there. Windows puts the stacks of its own fibers above 4 GB, so `win_stack.cpp` changes stacks itself.
-- Still to do: mods with program code. The program has to export the game's functions, and a DLL reaches variables of the program only with `dllimport` or low addresses.
+- Mods with program code: the program exports the game's functions and variables (`tools/exports.py`, about 11,500 names; a DLL can hold 65,535) and `libgame-exports.a` is what a mod is linked with. MinGW's linker takes care of the variables, so the code of a mod is the same on both systems. The program ends with `TerminateProcess`: `_exit` would run destructors in the DLLs after their threads are gone.
 
 # macOS and Android
 Nobody works on them now. This is what whoever starts will find.
