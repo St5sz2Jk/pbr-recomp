@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 16:57:25 -0500
+Subject: [PATCH] PC port: Spinda's spots are painted again; a newer model can
+ have layers for them
+
+---
+ include/gs/scene/GSmaterial.hpp |  4 ++++
+ src/.unsorted/80036F88.cpp      | 30 ++++++++++++++++++++++++++
+ src/gs/scene/GSmaterial.cpp     | 37 ++++++++++++++++++++++++++++++---
+ 3 files changed, 68 insertions(+), 3 deletions(-)
+
+diff --git a/include/gs/scene/GSmaterial.hpp b/include/gs/scene/GSmaterial.hpp
+index a06d0cd6..450fb5a2 100644
+--- a/include/gs/scene/GSmaterial.hpp
++++ b/include/gs/scene/GSmaterial.hpp
+@@ -61,6 +61,10 @@ public:
+     /* 0x8 */ virtual ~GSmaterial();
+ 
+     void fn_801E6F78(GStexture *baseTex, GStexture *spotTex, u32 spotOffsets, const bool *darken);
++#ifdef PBR_PC
++    // Moves the first texture by steps of the size its file gives; for the newer Spinda's spots.
++    void moveTexture(f32 stepsX, f32 stepsY);
++#endif
+     void fn_801E74B0(_UnkMaterialData_1 *arg0);
+     void fn_801E7FA4(GScamera *arg0, GSmtx *arg1, u32 arg2);
+     void fn_801E8858(bool useTexture);
+diff --git a/src/.unsorted/80036F88.cpp b/src/.unsorted/80036F88.cpp
+index 0afdb184..08b9f8f8 100644
+--- a/src/.unsorted/80036F88.cpp
++++ b/src/.unsorted/80036F88.cpp
+@@ -116,6 +116,31 @@ static inline GSmaterial *getMeshMaterial(GSobject *object, u16 index) {
+     return meshes[index]->getMaterial();
+ }
+ 
++#ifdef PBR_PC
++// The newer model of Spinda has a layer for each of its spots: moves them to where the personality says.
++// Returns false for the game's own model, whose spots are painted.
++static bool moveSpindaSpots(GSobject *object, u32 personality) {
++    static const char *const sLayers[4] = {"CPatch", "DPatch", "APatch", "BPatch"};
++    bool found = false;
++
++    for (u16 i = 0; i < object->mMeshCount; i++) {
++        GSmaterial *material = getMeshMaterial(object, i);
++        const char *name = material ? material->getName() : NULL;
++        if (!name) {
++            continue;
++        }
++        for (u32 spot = 0; spot < 4; spot++) {
++            if (strstr(name, sLayers[spot])) {
++                u32 place = personality >> (8 * spot);
++                material->moveTexture((s32)(place & 0xF) - 8, (s32)((place >> 4) & 0xF) - 8);
++                found = true;
++            }
++        }
++    }
++    return found;
++}
++#endif
++
+ // Makes the animation that is blended in the current one.
+ static inline void startBlendAnimation(GSobject *object) {
+     object->startAnimation(object->getBlendAnimId(),
+@@ -644,6 +669,11 @@ void fn_800379A8(Unk80036F88 *object) {
+             if (object->_50C == 1) {
+                 switch (object->_510) {
+                     case 0x147: {
++#ifdef PBR_PC
++                        if (moveSpindaSpots(object->_C04, object->_518)) {
++                            break;
++                        }
++#endif
+                         GStexture *baseTexture = (GStexture *)GScache::getCachedFile(object->_C48, 0x9310C00);
+                         if (baseTexture == NULL) {
+                             break;
+diff --git a/src/gs/scene/GSmaterial.cpp b/src/gs/scene/GSmaterial.cpp
+index 6eb3b31d..5d707f6b 100644
+--- a/src/gs/scene/GSmaterial.cpp
++++ b/src/gs/scene/GSmaterial.cpp
+@@ -120,6 +120,28 @@ GSmaterial::~GSmaterial() {
+     }
+ }
+ 
++#ifdef PBR_PC
++void GSmaterial::moveTexture(f32 stepsX, f32 stepsY) {
++    const _UnkMaterialData_2 *step = mOrigMatData->_2c[0];
++    if (!step || !_18) {
++        return;
++    }
++    if (mMatData == mOrigMatData) {
++        GSmaterialData *copy = new GSmaterialData();
++        memcpy(copy, mOrigMatData, sizeof(*mOrigMatData));
++        mMatData = copy;
++    }
++    if (mMatData->_2c[0] == mOrigMatData->_2c[0]) {
++        _UnkMaterialData_2 *copy = new _UnkMaterialData_2();
++        memcpy(copy, step, sizeof(*step));
++        mMatData->_2c[0] = copy;
++    }
++    mMatData->_2c[0]->_4 = step->_4 * stepsX;
++    mMatData->_2c[0]->_8 = step->_8 * stepsY;
++    _1c |= 1;
++}
++#endif
++
+ /* 0x803FD848 */ static const Vec2 sSpotPositions[4] = {
+     { 0.046875f, 0.0546875f},
+     {0.7109375f,  0.046875f},
+@@ -140,6 +162,15 @@ static inline u32 getB(u16 pixel) {
+     return (pixel & 0x1F) << 3;
+ }
+ 
++// The pictures of the disc are big-endian.
++static inline u16 pixelOrder(u16 pixel) {
++#ifdef PBR_PC
++    return (u16)(pixel << 8 | pixel >> 8);
++#else
++    return pixel;
++#endif
++}
++
+ // Returns the darker or the lighter of two channel values.
+ static inline u32 blendChannel(u32 dst, u32 src, bool darken) {
+     if (darken) {
+@@ -233,8 +264,8 @@ void GSmaterial::fn_801E6F78(GStexture *baseTex, GStexture *spotTex, u32 spotOff
+                                 src = (u16 *)srcData + (row * spotWidth + startX);
+                                 dst = (u16 *)dstData + (dstStart + row * width);
+                                 for (col = startX; col < endX; col++) {
+-                                    u16 dstPixel = *dst;
+-                                    u16 srcPixel = *src;
++                                    u16 dstPixel = pixelOrder(*dst);
++                                    u16 srcPixel = pixelOrder(*src);
+                                     u32 srcR = getR(srcPixel);
+                                     u32 srcG = getG(srcPixel);
+                                     u32 srcB = getB(srcPixel);
+@@ -244,7 +275,7 @@ void GSmaterial::fn_801E6F78(GStexture *baseTex, GStexture *spotTex, u32 spotOff
+                                     r = blendChannel(r, srcR, darken[0]);
+                                     g = blendChannel(g, srcG, darken[1]);
+                                     b = blendChannel(b, srcB, darken[2]);
+-                                    *dst = ((r << 8) & 0xF800) | ((g << 3) & 0x7E0) | ((b >> 3) & 0x1F);
++                                    *dst = pixelOrder(((r << 8) & 0xF800) | ((g << 3) & 0x7E0) | ((b >> 3) & 0x1F));
+                                     dst++;
+                                     src++;
+                                 }
