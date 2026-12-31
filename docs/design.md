@@ -46,7 +46,7 @@ Network (`network.cpp`). Functions that nobody wrote yet print `[missing] NAME c
 - `long` has 32 bits on Windows and 64 on Linux: use the fixed-size types.
 - System calls only in `src/pc`. No POSIX call without a Windows version next to it.
 - Built on Linux with clang and MinGW-w64, because its C++ names are those of Linux (`tools/rename-symbols.txt`, `tools/stubs.py`). Only `size_t` has another letter: `_Znwy` instead of `_Znwm`. Dawn is the prebuilt one from another compiler, so only its C interface can be used.
-- The program is loaded at 0x10000000 and asks for its memory below 2 GB address by address (`low_memory.cpp`). Not `/LARGEADDRESSAWARE:NO`: the graphics driver would have to fit in there too. Windows puts the stacks of its own fibers above 4 GB, so `win_stack.cpp` changes stacks itself.
+- The program is loaded at 0x10000000 and asks for its memory below 2 GB address by address (`low_memory.cpp`). Not `/LARGEADDRESSAWARE:NO`: the graphics driver would have to fit in there too. The first call reserves 768 MB before the graphics start, because some drivers take 1 GB down there. Windows puts the stacks of its own fibers above 4 GB, so `win_stack.cpp` changes stacks itself.
 - Still to do: mods with program code. The program has to export the game's functions, and a DLL reaches variables of the program only with `dllimport` or low addresses.
 
 # macOS and Android

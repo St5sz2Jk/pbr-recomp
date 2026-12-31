@@ -154,6 +154,7 @@ static void run() {
   c.appName = "pbr-recomp"; c.resourcesPath = resources.c_str(); // the list of shaders to prepare, see tools/collect-shaders.py
   c.userPath = "./user"; c.cachePath = "./cache";
   c.desiredBackend = BACKEND_VULKAN; c.vsync = settings_vsync(); c.startFullscreen = settings().fullscreen; c.msaa = settings().antialiasing; c.maxTextureAnisotropy = settings().sharp_textures; c.windowWidth = 1280; c.windowHeight = 960;
+  c.windowPosX = c.windowPosY = -1; // the system chooses; at 0, 0 Windows puts the title bar above the screen
   c.logCallback = &log_cb; c.logLevel = LOG_INFO; c.mem1Size = 24 << 20; c.mem2Size = 64 << 20;
   if (sShot) { c.surface.type = AURORA_SURFACE_HEADLESS; c.surface.width = 640 * settings_scale(); c.surface.height = 480 * settings_scale(); }
   else c.imGuiInitCallback = &menu_init;

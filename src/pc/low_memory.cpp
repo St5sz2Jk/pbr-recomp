@@ -8,9 +8,21 @@
 // (/LARGEADDRESSAWARE:NO) would be simpler, but then the graphics driver has to fit in there too.
 #include "win_stack.h"
 #include <windows.h>
+// The first call, before the graphics start, keeps a large piece for the game: some drivers take 1 GB or more down here,
+// and then nothing is left for the game's two memories. Only what is used of it counts as memory.
+static uintptr_t sPool, sPoolEnd;
+static void reserve_pool() {
+  for (size_t size = 768 << 20; size >= 384 << 20; size -= 128 << 20)
+    for (uintptr_t at = 0x20000000; at + size < 0x80000000; at += 0x100000)
+      if (VirtualAlloc((void*)at, size, MEM_RESERVE, PAGE_READWRITE)) { sPool = at; sPoolEnd = at + size; return; }
+}
 void* low_alloc(size_t size) {
   static uintptr_t next = 0x20000000;
+  static bool first = true;
+  if (first) { first = false; reserve_pool(); }
   size = (size + 0xffff) & ~(size_t)0xffff;
+  if (size <= sPoolEnd - sPool)
+    if (void* p = VirtualAlloc((void*)sPool, size, MEM_COMMIT, PAGE_READWRITE)) { sPool += size; return p; }
   for (int round = 0; round < 2; round++, next = 0x01000000)
     for (uintptr_t at = next; at + size < 0x80000000; at += 0x100000)
       if (void* p = VirtualAlloc((void*)at, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) { next = at + size; return p; }
