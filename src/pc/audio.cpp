@@ -1,6 +1,7 @@
 // Plays the mixed sound: 32000 pairs of samples a second, the right one first.
 // SOUND_FILE=name.wav writes it to a file as well. In tests nothing is heard.
 #include "platform.h"
+#include "settings.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -68,7 +69,15 @@ static void record(const short* s, int count) {
   }
   if (sFile) sWritten += 4 * fwrite(s, 4, count, sFile);
 }
+// The loudness of everything is that of the stream: what waits in it changes at once too
+static void set_loudness() {
+  static float now = 1;
+  const Settings& v = settings();
+  const float wanted = demo_env("SILENT", 0) || (v.quiet_in_background && !SDL_GetKeyboardFocus()) ? 0 : settings_loudness(v.volume);
+  if (sStream && wanted != now) SDL_SetAudioStreamGain(sStream, now = wanted);
+}
 void pc_audio_play(const short* right_left, int count) {
+  set_loudness();
   short s[2 * 1024];
   for (int n; count > 0; count -= n, right_left += 2 * n) {
     n = count < 1024 ? count : 1024;

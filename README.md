@@ -78,6 +78,9 @@ All of them are in the menu (F1), and in `work/run/pbr-recomp.ini`. What a slow 
 | `fps_counter` | 0 | 1 = shows the pictures per second in the corner |
 | `speedup` | 3 | How many times faster with the speed-up button, 2 to 10. The sound keeps its speed |
 | `speedup_hold` | 1 | 1 = as long as the button is held, 0 = each press switches it |
+| `volume` | 100 | Loudness of everything in percent; 100 = as on the Wii. On the page Sound of the menu, like the next ones |
+| `volume_music`, `volume_effects`, `volume_cries`, `volume_announcer`, `volume_crowd` | 100 | Of the music, of attacks and menus, of the cries of the Pokémon, of the announcer, of the crowd and the surroundings |
+| `quiet_in_background` | 0 | 1 = no sound while another window is in front |
 
 ## Mods
 Put the folder of a mod into `mods`, switch it on in the menu (F1, page Mods), and start the game again.

@@ -13,7 +13,7 @@ const Entry kEntries[] = {
   {"resolution", &Settings::resolution, 0, 4320, "0 = as large as the window. 1 = 640x480 as on the Wii, 2 = 1280x960, 3 = 1920x1440, 4 = 2560x1920 and so on. Or a number of lines from 100 on: 1080 for a 1080p screen, 360 for slow computers"},
   {"aspect", &Settings::aspect, 0, 356, "shape of the picture: 0 = like the window, 133 = 4:3 as on the Wii, 160 = 16:10, 178 = 16:9, 239 = 21:9, 356 = 32:9"},
   {"fps", &Settings::fps, 0, 480, "60 as on the Wii, or more, for example 120, 144, 180 or 240. 0 = unlimited, without vsync. With vsync there are never more than the screen can show"},
-  {"antialiasing", &Settings::antialiasing, 1, 4, "smooth edges: 1 = off, 4 = on"},
+  {"antialiasing", &Settings::antialiasing, 1, 4, "antialiasing (smooth edges): 1 = off, 4 = on"},
   {"sharp_textures", &Settings::sharp_textures, 1, 16, "ground and walls seen from the side: 1 = as on the Wii, 16 = sharpest"},
   {"sharp_text", &Settings::sharp_text, 0, 1, "1 = text in the resolution of the picture, 0 = the letters of the Wii"},
   {"low_resolutions", &Settings::low_resolutions, 0, 1, "1 = the menu offers 240 and 360 lines too, and nothing above 1080"},
@@ -24,6 +24,13 @@ const Entry kEntries[] = {
   {"fps_counter", &Settings::fps_counter, 0, 1, "1 = shows the pictures per second in the corner"},
   {"speedup", &Settings::speedup, 2, 10, "how many times faster the game runs with the speed-up button (Tab)"},
   {"speedup_hold", &Settings::speedup_hold, 0, 1, "1 = faster as long as the button is held, 0 = each press switches it on or off"},
+  {"volume", &Settings::volume, 0, 100, "loudness of everything in percent, 100 = as on the Wii"},
+  {"volume_music", &Settings::volume_music, 0, 100, "of the music"},
+  {"volume_effects", &Settings::volume_effects, 0, 100, "of attacks and menus"},
+  {"volume_cries", &Settings::volume_cries, 0, 100, "of the cries of the Pokemon"},
+  {"volume_announcer", &Settings::volume_announcer, 0, 100, "of the announcer"},
+  {"volume_crowd", &Settings::volume_crowd, 0, 100, "of the crowd and the surroundings"},
+  {"quiet_in_background", &Settings::quiet_in_background, 0, 1, "1 = no sound while another window is in front"},
 };
 void set(Settings& s, const Entry& e, const char* text) {
   char* end; // of the number
@@ -86,9 +93,9 @@ Settings load() {
 static Settings& current() { static Settings s = load(); return s; }
 const Settings& settings() { return current(); }
 bool settings_vsync() { return settings().vsync && settings().fps; }
-void settings_change(const char* name, int value) {
+void settings_change(const char* name, int value, bool save) {
   for (const Entry& e : kEntries) if (!strcmp(e.name, name)) current().*e.value = sFile.*e.value = std::clamp(value, e.least, e.most);
-  if (!getenv("SHOT")) write(sFile, "w");
+  if (save && !getenv("SHOT")) write(sFile, "w");
   menu_settings_changed();
 }
 void settings_low_resolutions(bool on) { // a resolution that the menu no longer offers becomes the nearest that it does
@@ -103,6 +110,18 @@ void settings_low(bool on) {
   menu_settings_changed();
 }
 float settings_scale() { const int r = settings().resolution; return r > 9 ? r / 480.f : (float)r; }
+float settings_loudness(int percent) { return percent * percent / 10000.f; } // so that the middle sounds about half as loud
+extern "C" float pc_player_volume(int player) { // the seven players of the game's sound archive
+  const Settings& s = settings();
+  switch (player) {
+    case 0: case 1: return settings_loudness(s.volume_effects); // menus, attacks
+    case 2: case 6: return settings_loudness(s.volume_music);   // music, fanfares
+    case 3: return settings_loudness(s.volume_announcer);
+    case 4: return settings_loudness(s.volume_cries);
+    case 5: return settings_loudness(s.volume_crowd);
+  }
+  return 1;
+}
 extern "C" int pc_shadows(void) { return settings().shadows; }
 extern "C" int pc_soft_effects(void) { return settings().soft_effects; }
 extern "C" int pc_refresh_rate(void) {

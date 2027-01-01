@@ -45,7 +45,7 @@ J(PSMTXMultVec, C_MTXMultVec) J(PSMTXMultVecSR, C_MTXMultVecSR) J(PSMTXQuat, C_M
 J(PSMTXScale, C_MTXScale) J(PSMTXScaleApply, C_MTXScaleApply) J(PSMTXTrans, C_MTXTrans) J(PSMTXTransApply, C_MTXTransApply) J(PSMTXTranspose, C_MTXTranspose)
 J(PSVECAdd, C_VECAdd) J(PSVECSubtract, C_VECSubtract) J(PSVECScale, C_VECScale) J(PSVECDotProduct, C_VECDotProduct) J(PSVECCrossProduct, C_VECCrossProduct)
 J(_Z5__absi, __abs)
-J(PSQUATInverse, C_QUATInverse) J(PSQUATMultiply, C_QUATMultiply)
+J(PSQUATInverse, C_QUATInverse) J(PSQUATMultiply, C_QUATMultiply) J(PSQUATDivide, C_QUATDivide)
 
 // The two memories of the Wii, larger than there because pointers have 64 bits and mods have larger models
 static char *sLo[2], *sHi[2];

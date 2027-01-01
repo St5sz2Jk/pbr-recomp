@@ -101,6 +101,13 @@ void check(const char* label, const char* setting, int now, int on = 1, int off 
   bool b = now == on;
   if (ImGui::Checkbox(label, &b)) settings_change(setting, b ? on : off);
 }
+void loudness(const char* label, const char* setting, int now) {
+  ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(label);
+  ImGui::SameLine(ImGui::GetFontSize() * 11); ImGui::PushID(setting); ImGui::SetNextItemWidth(-1);
+  if (ImGui::SliderInt("##loudness", &now, 0, 100, now ? "%d%%" : "Off", ImGuiSliderFlags_AlwaysClamp)) settings_change(setting, now, false);
+  if (ImGui::IsItemDeactivatedAfterEdit()) settings_change(setting, now); // into the file when it is let go
+  ImGui::PopID();
+}
 }
 extern "C" int pc_menu_open(void) { return sOpen; }
 void menu_init(const AuroraWindowSize*) {
@@ -183,7 +190,7 @@ bool menu_draw() {
   ImGui::EndDisabled();
   check("High-resolution text", "sharp_text", s.sharp_text);
   ImGui::SameLine(0, height);
-  check("Smooth edges *", "antialiasing", s.antialiasing, 4, 1);
+  check("Antialiasing *", "antialiasing", s.antialiasing, 4, 1);
   static const Choice sharp[] = {{1, "Off (Wii)"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}};
   choose("Sharp textures *", "sharp_textures", s.sharp_textures, sharp);
   if (ImGui::TreeNodeEx("For lower-end systems", ImGuiTreeNodeFlags_Framed)) {
@@ -201,6 +208,18 @@ bool menu_draw() {
   ImGui::PopItemWidth();
   if (s.antialiasing != sAtStart.antialiasing || s.sharp_textures != sAtStart.sharp_textures) ImGui::TextColored({1, 0.8f, 0.3f, 1}, "* applies after you restart the game");
   else ImGui::TextDisabled("* applies after a restart");
+  ImGui::EndTabItem();
+  }
+  if (ImGui::BeginTabItem("Sound")) {
+  loudness("Master volume", "volume", s.volume);
+  ImGui::Separator();
+  loudness("Music", "volume_music", s.volume_music);
+  loudness("Sound effects", "volume_effects", s.volume_effects);
+  loudness("Pok\u00e9mon cries", "volume_cries", s.volume_cries);
+  loudness("Announcer", "volume_announcer", s.volume_announcer);
+  loudness("Crowd and surroundings", "volume_crowd", s.volume_crowd);
+  check("No sound while another window is in front", "quiet_in_background", s.quiet_in_background);
+  if (ImGui::Button("Reset the sound")) for (const char* v : {"volume", "volume_music", "volume_effects", "volume_cries", "volume_announcer", "volume_crowd"}) settings_change(v, 100);
   ImGui::EndTabItem();
   }
   if (ImGui::BeginTabItem("Game")) {

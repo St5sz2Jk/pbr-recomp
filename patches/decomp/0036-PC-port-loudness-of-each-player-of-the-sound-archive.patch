@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 15:45:35 -0500
+Subject: [PATCH] PC port: loudness of each player of the sound archive
+
+---
+ libs/nw4r/include/nw4r/snd/snd_SoundPlayer.h | 5 +++++
+ libs/nw4r/src/snd/snd_BasicSound.cpp         | 7 +++++++
+ libs/nw4r/src/snd/snd_SoundArchivePlayer.cpp | 3 +++
+ 3 files changed, 15 insertions(+)
+
+diff --git a/libs/nw4r/include/nw4r/snd/snd_SoundPlayer.h b/libs/nw4r/include/nw4r/snd/snd_SoundPlayer.h
+index e39b4928..111edb6c 100644
+--- a/libs/nw4r/include/nw4r/snd/snd_SoundPlayer.h
++++ b/libs/nw4r/include/nw4r/snd/snd_SoundPlayer.h
+@@ -117,6 +117,11 @@ private:
+     f32 mRemoteOutVolume[WPAD_MAX_CONTROLLERS]; // at 0x38
+ 
+     mutable OSMutex mMutex; // at 0x48
++
++#ifdef PBR_PC
++public:
++    int mNumber; // in the sound archive
++#endif
+ };
+ 
+ } // namespace snd
+diff --git a/libs/nw4r/src/snd/snd_BasicSound.cpp b/libs/nw4r/src/snd/snd_BasicSound.cpp
+index 7848bd29..a0bfc2c1 100644
+--- a/libs/nw4r/src/snd/snd_BasicSound.cpp
++++ b/libs/nw4r/src/snd/snd_BasicSound.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include <climits>
+ 
++#ifdef PBR_PC
++extern "C" float pc_player_volume(int player); // the loudness chosen in the menu
++#endif
++
+ namespace nw4r {
+ namespace snd {
+ namespace detail {
+@@ -195,6 +199,9 @@ void BasicSound::Update() {
+     volume = 1.0f;
+     volume *= GetInitialVolume();
+     volume *= mSoundPlayer->GetVolume();
++#ifdef PBR_PC
++    volume *= pc_player_volume(mSoundPlayer->mNumber);
++#endif
+     if (mExtSoundPlayer != NULL) {
+         volume *= mExtSoundPlayer->detail_GetVolume();
+     }
+diff --git a/libs/nw4r/src/snd/snd_SoundArchivePlayer.cpp b/libs/nw4r/src/snd/snd_SoundArchivePlayer.cpp
+index 8d12a951..5cfd79b5 100644
+--- a/libs/nw4r/src/snd/snd_SoundArchivePlayer.cpp
++++ b/libs/nw4r/src/snd/snd_SoundArchivePlayer.cpp
+@@ -197,6 +197,9 @@ bool SoundArchivePlayer::SetupSoundPlayer(const SoundArchive* pArchive,
+ 
+     for (u32 i = 0; i < playerCount; i++, pPtr += sizeof(SoundPlayer)) {
+         SoundPlayer* pPlayer = new (pPtr) SoundPlayer();
++#ifdef PBR_PC
++        pPlayer->mNumber = i;
++#endif
+ 
+         SoundArchive::PlayerInfo info;
+         if (!pArchive->ReadPlayerInfo(i, &info)) {
