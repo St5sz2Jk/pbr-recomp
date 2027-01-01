@@ -1,5 +1,6 @@
 // Loads the program code of the mods in use. Such a mod can do whatever a program can: the menu says which ones have code.
 #include "mod_code.h"
+#include "menu.h"
 #include "mod_api.h"
 #include "mods.h"
 #include <imgui.h>
@@ -64,5 +65,5 @@ void mod_code_pages(float height) {
   ImGuiMemAllocFunc alloc; ImGuiMemFreeFunc release;
   ImGui::GetAllocatorFunctions(&alloc, &release, &page.user);
   page.alloc = alloc; page.free = release;
-  for (const Page& p : sPages) if (ImGui::BeginTabItem(p.name.c_str())) { p.draw(&page); ImGui::EndTabItem(); }
+  for (const Page& p : sPages) if (menu_page(p.name.c_str())) { p.draw(&page); ImGui::EndTabItem(); }
 }

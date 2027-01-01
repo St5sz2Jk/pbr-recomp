@@ -109,6 +109,17 @@ void loudness(const char* label, const char* setting, int now) {
   ImGui::PopID();
 }
 }
+// A page. With many mods the names of the pages become smaller, so that all can be read.
+static float sTabs = 1, sTabsWidth, sTabsSpace; // the width that the names would like, and that between them
+bool menu_page(const char* name) {
+  const ImVec2 usual = ImGui::GetStyle().FramePadding;
+  sTabsWidth += ImGui::CalcTextSize(name).x + 2 * usual.x;
+  sTabsSpace += ImGui::GetStyle().ItemInnerSpacing.x + 3;
+  ImGui::SetWindowFontScale(sTabs); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {usual.x * sTabs, usual.y});
+  const bool open = ImGui::BeginTabItem(name);
+  ImGui::PopStyleVar(); ImGui::SetWindowFontScale(1);
+  return open;
+}
 extern "C" int pc_menu_open(void) { return sOpen; }
 void menu_init(const AuroraWindowSize*) {
   const std::string font = std::string(SDL_GetBasePath()) + "resources/Roboto-Medium.ttf";
@@ -171,8 +182,11 @@ bool menu_draw() {
   const float wide = height * 13;
   if (ImGui::Button("Back to the game", {-1, 0})) sOpen = false;
   ImGui::SetItemDefaultFocus();
-  if (ImGui::BeginTabBar("pages")) {
-  if (ImGui::BeginTabItem("Picture")) {
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x * sTabs, ImGui::GetStyle().FramePadding.y}); // as in menu_page
+  const bool pages = ImGui::BeginTabBar("pages");
+  ImGui::PopStyleVar();
+  if (pages) {
+  if (menu_page("Picture")) {
   ImGui::PushItemWidth(wide);
   static const Choice shapes[] = {{0, "Match window"}, {133, "4:3 (Wii)"}, {160, "16:10"}, {178, "16:9"}, {239, "21:9"}, {356, "32:9"}};
   choose("Aspect ratio", "aspect", s.aspect, shapes);
@@ -210,7 +224,7 @@ bool menu_draw() {
   else ImGui::TextDisabled("* applies after a restart");
   ImGui::EndTabItem();
   }
-  if (ImGui::BeginTabItem("Sound")) {
+  if (menu_page("Sound")) {
   loudness("Master volume", "volume", s.volume);
   ImGui::Separator();
   loudness("Music", "volume_music", s.volume_music);
@@ -222,7 +236,7 @@ bool menu_draw() {
   if (ImGui::Button("Reset the sound")) for (const char* v : {"volume", "volume_music", "volume_effects", "volume_cries", "volume_announcer", "volume_crowd"}) settings_change(v, 100);
   ImGui::EndTabItem();
   }
-  if (ImGui::BeginTabItem("Game")) {
+  if (menu_page("Game")) {
   ImGui::PushItemWidth(wide);
   static const Choice speeds[] = {{2, "2x"}, {3, "3x"}, {4, "4x"}, {5, "5x"}, {6, "6x"}, {8, "8x"}, {10, "10x"}};
   choose("Speed-up", "speedup", s.speedup, speeds);
@@ -233,9 +247,10 @@ bool menu_draw() {
   ImGui::EndTabItem();
   }
   mod_code_pages(height);
-  if (ImGui::BeginTabItem("Mods")) { mods_page(height); ImGui::EndTabItem(); }
-  if (ImGui::BeginTabItem("Controls")) { controls(height); ImGui::EndTabItem(); }
+  if (menu_page("Mods")) { mods_page(height); ImGui::EndTabItem(); }
+  if (menu_page("Controls")) { controls(height); ImGui::EndTabItem(); }
   ImGui::EndTabBar();
+  sTabs = std::clamp((ImGui::GetContentRegionAvail().x - sTabsSpace) * 0.97f / sTabsWidth, 0.5f, 1.0f); sTabsWidth = sTabsSpace = 0;
   }
   ImGui::Separator();
   if (ImGui::Button("Exit the game", {-1, 0})) ImGui::OpenPopup("Exit?");
