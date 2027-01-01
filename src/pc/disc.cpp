@@ -48,6 +48,7 @@ void open() {
 }
 }
 int pc_american_disc() { open(); static const bool american = !sNames.count("title_bg_e.fsys") && sNames.count("title_bg.fsys"); return american; }
+int pc_japanese_disc() { open(); static const bool japanese = !sNames.count("mes_name_f.fsys"); return japanese; }
 int disc_find(const char* path) { open(); auto i = sNames.find(key(path)); return i == sNames.end() ? -1 : i->second; }
 unsigned disc_length(int file) { return sFiles[file].length; }
 int disc_read(int file, void* to, unsigned length, unsigned offset) {

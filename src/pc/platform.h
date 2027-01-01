@@ -35,6 +35,7 @@ int pc_shadows(void);      // settings: 2 = every picture, 1 = every second one,
 int pc_soft_effects(void); // settings: blur and glow
 int pc_frame_number(void);                             // in 60ths of a second at every refresh rate
 // The disc's files, unpacked in a folder. Names ignore case, as on the disc.
+int pc_japanese_disc(void);                            // texts and pictures: tools/japanese.py
 int pc_american_disc(void);                            // only English; the title has other numbers
 int disc_find(const char* path);                       // -1 = not there
 unsigned disc_length(int file);
