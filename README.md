@@ -18,7 +18,7 @@ Early, but playable: the introduction, Battle Passes, menus, saving, and battles
    dtk vfs cp "your game.iso:sys" disc/sys
    ```
    Dolphin can do it as well: Properties, Filesystem, Extract Entire Disc.
-   The Japanese version works as well: the build makes the few archives that it lacks out of your disc, in `disc/japanese`.
+   The Japanese version works as well: the build makes the few archives that it lacks out of your disc, in `disc/japanese`. Revisions 0 and 1 are tested. Names can be typed in kana; the texts that came with the later versions are written by us, so corrections are welcome.
 4. **Build:** `tools/setup.sh`, then `tools/build.sh`. The first one downloads and builds the libraries, which takes a while.
 5. **Play:** `tools/run.sh window`
 
