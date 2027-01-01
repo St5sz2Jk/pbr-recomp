@@ -40,7 +40,11 @@ void open() {
   }
   e.clear();
   printf("[disc] %zu files\n", sFiles.size());
-  for (const auto& mod : mods_roots()) {
+  // A mod can have other files for the Japanese disc, in its folder "files-japanese": they count before those in "files"
+  std::vector<fs::path> roots;
+  for (const auto& mod : mods_roots()) { roots.push_back(mod); if (!sNames.count("mes_name_f.fsys")) roots.push_back(mod.parent_path() / "files-japanese"); }
+  for (const auto& mod : roots) {
+    if (!fs::is_directory(mod, e)) { e.clear(); if (mod.filename() == "files-japanese") continue; }
     int replaced = 0, added = 0;
     for (fs::recursive_directory_iterator i(mod, e), end; !e && i != end; i.increment(e)) {
       std::error_code no;
@@ -49,7 +53,7 @@ void open() {
       const auto [at, fresh] = sNames.try_emplace(key(i->path().lexically_relative(mod).generic_string()), (int)sFiles.size());
       if (fresh) { sFiles.push_back(file); added++; } else { sFiles[at->second] = file; replaced++; }
     }
-    printf("[mods] %s: %d files replaced, %d added\n", mod.parent_path().filename().string().c_str(), replaced, added);
+    printf("[mods] %s%s: %d files replaced, %d added\n", mod.parent_path().filename().string().c_str(), mod.filename() == "files" ? "" : " (for the Japanese disc)", replaced, added);
     e.clear();
   }
   if (!sNames.count("title_bg_e.fsys") && !sNames.count("title_bg.fsys")) fprintf(stderr, "[disc] These are not the files of the European (RPBP01), American (RPBE01) or Japanese version (RPBJ01). The Japanese one needs the folder 'japanese' beside 'files', which tools/build.sh makes\n");

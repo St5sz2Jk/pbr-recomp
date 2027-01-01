@@ -2,7 +2,7 @@
 
 A native PC port of Pokémon Battle Revolution (Wii), built from the [matching decompilation](https://github.com/pbr-ret/pbr-decomp). [Aurora](https://github.com/encounter/aurora) takes the place of the Wii's graphics hardware. It is not an emulator.
 
-**Bring your own files.** This repo contains no game data, and you will not find any here. You need your own copy of the game, European (RPBP01) or American (RPBE01).
+**Bring your own files.** This repo contains no game data, and you will not find any here. You need your own copy of the game, European (RPBP01), American (RPBE01) or Japanese (RPBJ01).
 
 ## State
 Early, but playable: the introduction, Battle Passes, menus, saving, and battles in the first colosseum, with music, effects and announcer. Higher resolutions, wide screens, 60 to 240 fps or unlimited, sharp text, anti-aliasing, speed-up button, changeable controls, mods.
@@ -85,7 +85,7 @@ Put the folder of a mod into `mods`, switch it on in the menu (F1, page Mods), a
     mods/My mod/mod.ini          name, author, version, description (each "name = text"; the file is optional)
     mods/My mod/files/...        the same layout as the files of the disc
 
-A file in `files` is used in place of the disc's file with the same path. If two mods change the same file, the lower one in the list wins.
+A file in `files` is used in place of the disc's file with the same path. With a Japanese disc, those in a folder `files-japanese` beside it come first. If two mods change the same file, the lower one in the list wins.
 
 A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so` and `windows-x86_64.dll`. The menu says so for each mod that does. Such code can do whatever a program can, so only switch on mods from people you trust. How to write one is in `docs/mods.md`.
 
@@ -99,6 +99,6 @@ A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so` and `
 See `docs/development.md` for the layout, the tools and the tests, and `docs/design.md` for decisions and traps. Help is welcome.
 
 ## Credits
-The people of [pbr-decomp](https://github.com/pbr-ret/pbr-decomp), and [Aurora](https://github.com/encounter/aurora) by Luke Street and contributors (MIT). The font is Roboto (Apache License 2.0). The code of this repo is [CC0](LICENSE), like the decompilation; the patch for Aurora is under Aurora's MIT license.
+The people of [pbr-decomp](https://github.com/pbr-ret/pbr-decomp), and [Aurora](https://github.com/encounter/aurora) by Luke Street and contributors (MIT). The fonts are Roboto (Apache License 2.0) and a part of Noto Sans CJK JP (SIL Open Font License 1.1, `resources/NotoSansJP-OFL.txt`). The code of this repo is [CC0](LICENSE), like the decompilation; the patch for Aurora is under Aurora's MIT license.
 
 Not affiliated with Nintendo, Creatures, GAME FREAK, Genius Sonority or The Pokémon Company. Much of the code was written with the help of AI.

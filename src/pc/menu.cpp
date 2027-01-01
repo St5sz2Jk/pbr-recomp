@@ -106,6 +106,11 @@ extern "C" int pc_menu_open(void) { return sOpen; }
 void menu_init(const AuroraWindowSize*) {
   const std::string font = std::string(SDL_GetBasePath()) + "resources/Roboto-Medium.ttf";
   if (!ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), kFont)) ImGui::GetIO().Fonts->AddFontDefault();
+  if (pc_japanese_disc()) { // the letters of the names in it, which mods show in their pages
+    static const ImWchar ranges[] = {0x2026, 0x2026, 0x2190, 0x266F, 0x3000, 0x30FF, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF, 0};
+    ImFontConfig c; c.MergeMode = true;
+    ImGui::GetIO().Fonts->AddFontFromFileTTF((std::string(SDL_GetBasePath()) + "resources/NotoSansJP-part.otf").c_str(), kFont, &c, ranges);
+  }
   ImGui::GetIO().IniFilename = nullptr; // nothing to remember
   sAtStart = settings();
 }
