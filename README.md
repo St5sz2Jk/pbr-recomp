@@ -18,6 +18,7 @@ Early, but playable: the introduction, Battle Passes, menus, saving, and battles
    dtk vfs cp "your game.iso:sys" disc/sys
    ```
    Dolphin can do it as well: Properties, Filesystem, Extract Entire Disc.
+   The Japanese version works as well: the build makes the few archives that it lacks out of your disc, in `disc/japanese`.
 4. **Build:** `tools/setup.sh`, then `tools/build.sh`. The first one downloads and builds the libraries, which takes a while.
 5. **Play:** `tools/run.sh window`
 
@@ -34,7 +35,7 @@ F1 or Escape opens the settings, F11 is full screen. Your saves are in `work/run
    If the window closes itself to finish an update, open it again and repeat this line.
 3. Get the code into a folder without spaces in its path, for example `cd /c && git clone https://github.com/St5sz2Jk/pbr-recomp && cd pbr-recomp`, and unpack your disc into its folder `disc` (step 3 above).
 4. `tools/setup.sh`, then `tools/build.sh`
-5. `cp -r disc/files work/win/pbr-recomp/disc/`, then start `work/win/pbr-recomp/pbr-recomp.exe`
+5. `cp -r disc/files work/win/pbr-recomp/disc/` (with a Japanese disc also `disc/japanese`), then start `work/win/pbr-recomp/pbr-recomp.exe`
 
 There is no sandbox around the build on Windows, unlike on Linux. GitHub builds this way after every change, but without a disc.
 

@@ -109,9 +109,9 @@ extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
 static void more_pictures() {
   static const int every = pictures(demo_env("EVERY", 0)), from = pictures(demo_env("FROM", 0));
   if (!every || sFrame < from) return;
-  const int k = (sFrame - from) % every, id = 2 + (sFrame - from) / every;
-  if (k == 0) AuroraReadbackCaptureColor(sStream, id, &sWidth, &sHeight);
-  if (k == 20) { char name[32]; snprintf(name, sizeof(name), "shot-%05d.ppm", int((sFrame - 20) * 60ll / pc_refresh_rate())); save_picture(id, name); }
+  const int n = sFrame - from, old = n - 20; // it takes some frames to arrive
+  if (n % every == 0) AuroraReadbackCaptureColor(sStream, 2 + n / every, &sWidth, &sHeight);
+  if (old >= 0 && old % every == 0) { char name[32]; snprintf(name, sizeof(name), "shot-%05d.ppm", int((sFrame - 20) * 60ll / pc_refresh_rate())); save_picture(2 + old / every, name); }
 }
 static void begin_frame() {
   update_shape();

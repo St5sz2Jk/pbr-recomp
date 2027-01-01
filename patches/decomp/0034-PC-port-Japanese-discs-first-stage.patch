@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 20:33:35 -0500
+Subject: [PATCH 34/35] PC port: Japanese discs (first stage)
+
+---
+ include/pc/disc_version.hpp | 43 ++++++++++++++++++++++++++++++++++---
+ src/.unsorted/8013A930.cpp  |  7 ++++--
+ src/main.cpp                |  8 ++++++-
+ 3 files changed, 52 insertions(+), 6 deletions(-)
+
+diff --git a/include/pc/disc_version.hpp b/include/pc/disc_version.hpp
+index 8140ef81..d41bd852 100644
+--- a/include/pc/disc_version.hpp
++++ b/include/pc/disc_version.hpp
+@@ -4,19 +4,56 @@
+ // The code and its tables use the numbers of the European version. The American disc has fewer sounds, because its
+ // announcer speaks one language only, and keeps them in another order.
+ 
+-extern "C" int pc_american_disc(void);
++extern "C" int pc_american_disc(void); // also for the Japanese disc, which has the sounds of the American one without some
++extern "C" int pc_japanese_disc(void);
++
++// Number on the Japanese disc for one on the American disc. tools/tables.py has the same numbers.
++static inline u32 pbr_japaneseSound(u32 id) {
++    static const u16 none[] = {573, 587, 591, 597, 598, 608, 649, 788, 3369, 3371, 3453, 3604, 3630, 3633};
++    u32 less = 0;
++    if (id >= 4871) {
++        return 0xFFFFFFFF;
++    }
++    for (u32 i = 0; i < sizeof(none) / sizeof(none[0]) && none[i] <= id; i++) {
++        if (none[i] == id) {
++            return 0xFFFFFFFF;
++        }
++        less++;
++    }
++    if (id >= 789 + 5 * 493) {
++        less += 2 * 493;
++    } else if (id >= 789) { // the names of the Pokemon: three sounds instead of five
++        u32 name = (id - 789) / 5, way = (id - 789) % 5;
++        return 781 + 3 * name + way % 3;
++    }
++    return id - less;
++}
++
++static inline u32 pbr_japaneseSoundGroup(u32 group) {
++    static const u16 none[] = {13, 20, 22, 25, 26, 33, 51, 180, 779, 781, 863, 986, 1007, 1010};
++    u32 less = 0;
++    if (group > 1622) {
++        return group;
++    }
++    for (u32 i = 0; i < sizeof(none) / sizeof(none[0]) && none[i] < group; i++) {
++        less++;
++    }
++    return group == 1622 ? 1115 : group >= 1129 ? group - 1129 + 173 : group - less;
++}
+ 
+ // Number of a sound on the disc
+ static inline u32 pbr_discSound(u32 id) {
+     if (!pc_american_disc() || id < 540) {
+         return id;
+     }
+-    return id < 1650 ? id + 3221 : id < 4871 ? id - 1110 : 0xFFFFFFFF;
++    u32 sound = id < 1650 ? id + 3221 : id < 4871 ? id - 1110 : 0xFFFFFFFF;
++    return pc_japanese_disc() ? pbr_japaneseSound(sound) : sound;
+ }
+ 
+ // Number of a group of sounds on the disc
+ static inline u32 pbr_discSoundGroup(u32 group) {
+-    return pc_american_disc() && group > 0 ? group - 1 : group;
++    u32 number = pc_american_disc() && group > 0 ? group - 1 : group;
++    return pc_japanese_disc() ? pbr_japaneseSoundGroup(number) : number;
+ }
+ 
+ #endif
+diff --git a/src/.unsorted/8013A930.cpp b/src/.unsorted/8013A930.cpp
+index 4d905a9f..e579aa44 100644
+--- a/src/.unsorted/8013A930.cpp
++++ b/src/.unsorted/8013A930.cpp
+@@ -161,12 +161,15 @@ void fn_8013A9BC() {
+         case 1: fileId = 0x2BA10000; break;
+         case 2: fileId = 0x2BA30000; break;
+     }
+-    ARCInitHandle(GScache::getCachedFile(1020, fileId), &lbl_80483800);
++    void *gifts = GScache::getCachedFile(1020, fileId); // the Japanese disc has none
++    if (gifts != NULL) {
++        ARCInitHandle(gifts, &lbl_80483800);
++    }
+     for (int i = 0; i < GIFT_FILE_COUNT; i++) {
+         char path[64];
+         ARCFileInfo file;
+         sprintf(path, "%02d.bin", i + 1);
+-        if (ARCFastOpen(&lbl_80483800, ARCConvertPathToEntrynum(&lbl_80483800, path), &file)) {
++        if (gifts != NULL && ARCFastOpen(&lbl_80483800, ARCConvertPathToEntrynum(&lbl_80483800, path), &file)) {
+             lbl_80482C10[i] = ARCGetStartAddrInMem(&file);
+         } else {
+             lbl_80482C10[i] = NULL;
+diff --git a/src/main.cpp b/src/main.cpp
+index 24df0586..b433aa17 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -40,6 +40,8 @@
+ #include "common.hpp"
+ #ifdef PBR_PC
+ #include "pc/picture_rate.hpp"
++
++extern "C" int pc_japanese_disc(void);
+ #endif
+ 
+ void fn_80006980(u32, void *);
+@@ -219,7 +221,11 @@ int main(void) {
+ 
+     GStask::init(32, 4);
+ 
++#ifdef PBR_PC
++    GScache::initFileCache(pc_japanese_disc() ? 1000 : 400); // the archives of the Japanese version have more files
++#else
+     GScache::initFileCache(400);
++#endif
+ 
+     // TODO(samm) ???
+     var5._16 = 1;
+@@ -292,7 +298,7 @@ void fn_80006ED4() {
+     fn_8025004C(GScache::getCachedFile(10, 0x8A1600));
+     fn_80250654(15);
+ 
+-    lbl_8063E908 = GSmem::allocFromHeap(gUnkHeap2, 0xB0000);
++    lbl_8063E908 = GSmem::allocFromHeap(gUnkHeap2, pc_japanese_disc() ? 0x1D0000 : 0xB0000); // the Japanese font is larger
+     lbl_8063E90C = (u32 *)GSmem::allocFromHeap(gUnkHeap2, 0xC0000);
+     fn_80058778(TRUE);
+ }

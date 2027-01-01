@@ -12,6 +12,11 @@ DECOMP=$R/work/decomp
 DISC=$(abs "${DISC:-disc}")
 AURORA_DIR=$(abs "${AURORA_DIR:-work/aurora}"); AURORA_BUILD=$(abs "${AURORA_BUILD:-work/aurora-build}")
 mkdir -p work/obj work/out work/run "$DISC"
+# The Japanese disc lacks some archives that the code looks for: they are made out of its own files, beside them
+japanese_files() {
+    [ -f "$DISC/files/common.fsys" ] && [ ! -f "$DISC/files/mes_name_f.fsys" ] || { rm -rf "$DISC/japanese"; return 0; }
+    rm -rf "$DISC/japanese"; python3 tools/japanese.py "$DISC/files" "$DISC/japanese"
+}
 # There is no such sandbox on Windows: only the variables and the folder of box's options count
 no_box() (
     export AURORA_DIR AURORA_BUILD

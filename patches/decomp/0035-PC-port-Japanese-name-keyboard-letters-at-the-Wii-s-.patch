@@ -1,0 +1,230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: St5sz2Jk <49816905+St5sz2Jk@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 22:43:29 -0500
+Subject: [PATCH 35/35] PC port: Japanese name keyboard; letters at the Wii's
+ resolution are right at once
+
+---
+ include/pc/keyboard.hpp    | 40 ++++++++++++++++++++++++++++++
+ src/.unsorted/800AA470.cpp | 51 +++++++++++++++++++++++++-------------
+ src/.unsorted/80249D38.cpp |  3 +++
+ 3 files changed, 77 insertions(+), 17 deletions(-)
+ create mode 100644 include/pc/keyboard.hpp
+
+diff --git a/include/pc/keyboard.hpp b/include/pc/keyboard.hpp
+new file mode 100644
+index 00000000..a21299fe
+--- /dev/null
++++ b/include/pc/keyboard.hpp
+@@ -0,0 +1,40 @@
++#pragma once
++// The keys of the screen for names. The later versions of the game have tables for letters and for numbers and signs; the
++// Japanese one has hiragana (page 0), katakana (1), letters (2) and numbers and signs (3). The links between the buttons
++// for these shapes are still in the game's tables.
++extern "C" int pc_japanese_disc(void);
++struct JapaneseKey {
++    u32 mMask; // the places that have a character: 5 in each byte, from the first row at the top
++    u16 mRow;  // the row of lbl_8040FE98 with the links
++    const wchar_t *mCharacters; // of each row of 5, '|' ends a row
++};
++static const JapaneseKey sJapaneseKeys[4][10] = {
++    {{0x1F1F00, 0, L"あいうえお|ぁぃぅぇぉ"}, {0x1F1F00, 0, L"かきくけこ|がぎぐげご"}, {0x1F1F00, 0, L"さしすせそ|ざじずぜぞ"},
++     {0x1F1F01, 2, L"たちつてと|だぢづでど|っ"}, {0x1F0000, 4, L"なにぬねの"}, {0x1F1F1F, 6, L"はひふへほ|ばびぶべぼ|ぱぴぷぺぽ"},
++     {0x1F0000, 4, L"まみむめも"}, {0x070700, 8, L"やゆよ|ゃゅょ"}, {0x1F0000, 4, L"らりるれろ"}, {0x0F0000, 10, L"わをんー"}},
++    {{0x1F1F00, 0, L"アイウエオ|ァィゥェォ"}, {0x1F1F00, 0, L"カキクケコ|ガギグゲゴ"}, {0x1F1F00, 0, L"サシスセソ|ザジズゼゾ"},
++     {0x1F1F01, 2, L"タチツテト|ダヂヅデド|ッ"}, {0x1F0000, 4, L"ナニヌネノ"}, {0x1F1F1F, 6, L"ハヒフヘホ|バビブベボ|パピプペポ"},
++     {0x1F0000, 4, L"マミムメモ"}, {0x070700, 8, L"ヤユヨ|ャュョ"}, {0x1F0000, 4, L"ラリルレロ"}, {0x0F0000, 10, L"ワヲンー"}},
++    {{0x070700, 9, L"ＡＢＣ|ａｂｃ"}, {0x070700, 9, L"ＤＥＦ|ｄｅｆ"}, {0x070700, 9, L"ＧＨＩ|ｇｈｉ"}, {0x070700, 9, L"ＪＫＬ|ｊｋｌ"},
++     {0x070700, 9, L"ＭＮＯ|ｍｎｏ"}, {0x0F0F00, 12, L"ＰＱＲＳ|ｐｑｒｓ"}, {0x070700, 9, L"ＴＵＶ|ｔｕｖ"}, {0x0F0F00, 12, L"ＷＸＹＺ|ｗｘｙｚ"},
++     {0x0F0000, 11, L"☀☁☂☃"}, {0x1F0000, 5, L"！？：；…"}},
++    {{0x1F1F00, 1, L"０１２３４|５６７８９"}, {0x1F0000, 5, L"！？：；…"}, {0x1F0300, 16, L"、。，．・|～／"}, {0x030000, 14, L"♂♀"}, {0x1F0100, 17, L"「」『』（|）"},
++     {0x1F0300, 16, L"＋－×÷＝|％＠"}, {0x1F0000, 5, L"○□△◇◎"}, {0x1F0100, 17, L"♠♣♥♦★|♪"}, {0x0F0000, 11, L"☀☁☂☃"},
++     {0x0F0700, 18, L"\u331F\u3320\u3321\u3322|\u3325\u3323\u3324"}},
++};
++static inline const JapaneseKey &japaneseKey(u32 page, u32 key) { return sJapaneseKeys[page & 3][key]; }
++static inline u16 japaneseCharacter(u32 page, u32 key, u32 place) {
++    u32 at = 0;
++    for (const wchar_t *c = japaneseKey(page, key).mCharacters; *c; c++) {
++        if (*c == L'|') at = (at / 5 + 1) * 5;
++        else if (at++ == place) return *c;
++        if (at % 5 == 0 && c[1] == L'|') c++; // a full row
++    }
++    return 0;
++}
++// The message on a key and that below it. The last two keys of the letters are for signs.
++static inline u16 japaneseLabel(u32 page, u32 key, u32 first) {
++    page &= 3;
++    if (page == 2 && key >= 8) { page = 3; key = key == 8 ? 8 : 1; }
++    return first + 4 * key + page;
++}
+diff --git a/src/.unsorted/800AA470.cpp b/src/.unsorted/800AA470.cpp
+index 2547fea8..1aa064bf 100644
+--- a/src/.unsorted/800AA470.cpp
++++ b/src/.unsorted/800AA470.cpp
+@@ -23,6 +23,23 @@
+ 
+ #include "common.hpp"
+ 
++#ifdef PBR_PC
++#include "pc/keyboard.hpp"
++#define KEY_CHARACTER(page, key, place) (pc_japanese_disc() ? japaneseCharacter(page, key, place) : lbl_8040F580[(page) & 1][key][place])
++#define KEY_MASK(page, key) (pc_japanese_disc() ? japaneseKey(page, key).mMask : lbl_8040F490[(page) & 1][key])
++#define KEY_ROW(page, key) (pc_japanese_disc() ? japaneseKey(page, key).mRow : lbl_8040F4E0[(page) & 1][key])
++#define KEY_LABEL(page, key) (pc_japanese_disc() ? japaneseLabel(page, key, 0x1A70) : lbl_8040F508[(page) & 1][key])
++#define KEY_LABEL_BELOW(page, key) (pc_japanese_disc() ? japaneseLabel(page, key, 0x1A98) : lbl_8040F544[(page) & 1][key])
++#define AFTER_NUMBERS(japanese, other) (pc_japanese_disc() ? (japanese) : (other))
++#else
++#define KEY_CHARACTER(page, key, place) lbl_8040F580[(page) & 1][key][place]
++#define KEY_MASK(page, key) lbl_8040F490[(page) & 1][key]
++#define KEY_ROW(page, key) lbl_8040F4E0[(page) & 1][key]
++#define KEY_LABEL(page, key) lbl_8040F508[(page) & 1][key]
++#define KEY_LABEL_BELOW(page, key) lbl_8040F544[(page) & 1][key]
++#define AFTER_NUMBERS(japanese, other) (other)
++#endif
++
+ // TODO The layouts of each mode of the scene: bit n for the layout n.
+ /* 0x8040F450 */ u32 lbl_8040F450[16] = {0x00000000,
+                                          0x00D1EE37,
+@@ -1323,9 +1340,9 @@ void fn_800AAE4C(u32 arg0, u16 *text, BOOL arg2, BOOL arg3, BOOL arg4) {
+             fn_80253F6C(fn_800ACD60, fn_800B0F10, lbl_8063D500->_0c0);
+             lbl_8063D500->_0c8 = 1;
+             if (arg2) {
+-                lbl_8063D500->_0e4 = 6;
++                lbl_8063D500->_0e4 = AFTER_NUMBERS(4, 6);
+             } else {
+-                lbl_8063D500->_0e4 = 2;
++                lbl_8063D500->_0e4 = AFTER_NUMBERS(0, 2);
+             }
+             lbl_8063D500->_0f4 = 0;
+             lbl_8063D500->_176 = 0;
+@@ -2073,11 +2090,11 @@ void fn_800ACD60(f32) {
+                             case 0: fn_800B7E74(1); break;
+                             case 1: fn_800B7E74(2); break;
+                             case 2: fn_800B7E74(3); break;
+-                            case 3: fn_800B7E74(2); break;
++                            case 3: fn_800B7E74(AFTER_NUMBERS(0, 2)); break;
+                             case 4: fn_800B7E74(5); break;
+                             case 5: fn_800B7E74(6); break;
+                             case 6: fn_800B7E74(7); break;
+-                            case 7: fn_800B7E74(6); break;
++                            case 7: fn_800B7E74(AFTER_NUMBERS(4, 6)); break;
+                         }
+                         sound = 1;
+                         break;
+@@ -2400,7 +2417,7 @@ void fn_800ACD60(f32) {
+                 lbl_8063D500->_0c8 = 10;
+                 fn_800B84F8();
+             } else {
+-                fn_800B8254(lbl_8040F580[lbl_8063D500->_0e4 & 1][lbl_8063D500->_0f0][lbl_8063D500->_0cc - 1]);
++                fn_800B8254(KEY_CHARACTER(lbl_8063D500->_0e4, lbl_8063D500->_0f0, lbl_8063D500->_0cc - 1));
+                 fn_80253DB0(lbl_8063D500->_080[1], 31, 8);
+                 fn_80253DB0(lbl_8063D500->_080[5], 3, 8);
+                 lbl_8063D500->_0c8 = 13;
+@@ -2677,7 +2694,7 @@ void fn_800ACD60(f32) {
+                                 case 8:  fn_800B7E74(9); break;
+                                 case 9:  fn_800B7E74(10); break;
+                                 case 10: fn_800B7E74(11); break;
+-                                case 11: fn_800B7E74(10); break;
++                                case 11: fn_800B7E74(AFTER_NUMBERS(8, 10)); break;
+                             }
+ 
+                             sound = 1;
+@@ -2870,7 +2887,7 @@ void fn_800ACD60(f32) {
+                 break;
+             }
+             fn_800B837C();
+-            fn_800B8254(lbl_8040F580[lbl_8063D500->_0e4 & 1][lbl_8063D500->_0f0][lbl_8063D500->_0cc - 1]);
++            fn_800B8254(KEY_CHARACTER(lbl_8063D500->_0e4, lbl_8063D500->_0f0, lbl_8063D500->_0cc - 1));
+             lbl_8063D500->_0c8 = 61;
+             break;
+         case 59:
+@@ -3625,9 +3642,9 @@ void fn_800B0FFC(s16 handle, Unk8025402C *element, u16 arg2, BOOL arg3) {
+         }
+     } else {
+         if (arg3) {
+-            fn_800B0F44(handle, element, lbl_8040F508[lbl_8063D500->_0e4 & 1][arg2], lbl_8047C714[arg2], TRUE);
++            fn_800B0F44(handle, element, KEY_LABEL(lbl_8063D500->_0e4, arg2), lbl_8047C714[arg2], TRUE);
+         } else {
+-            fn_80253EB4(handle, element, 2, lbl_8040F544[lbl_8063D500->_0e4 & 1][arg2]);
++            fn_80253EB4(handle, element, 2, KEY_LABEL_BELOW(lbl_8063D500->_0e4, arg2));
+         }
+     }
+ }
+@@ -3694,7 +3711,7 @@ void fn_800B10C4(s16 handle, Unk8025402C *element) {
+             break;
+         case 65:
+             if (lbl_8063D500->_0d0 == 12) {
+-                u16 messages[4] = {0x1AC1, 0x1AC2, 0x1AC3, 0x1AC2};
++                u16 messages[4] = {0x1AC1, 0x1AC2, 0x1AC3, (u16)AFTER_NUMBERS(0x1AC0, 0x1AC2)};
+                 fn_800B0F44(handle, element, messages[lbl_8063D500->_0e4 & 3], lbl_8047C804[0], TRUE);
+             }
+             break;
+@@ -3752,7 +3769,7 @@ void fn_800B10C4(s16 handle, Unk8025402C *element) {
+             break;
+         case 39:
+             if (lbl_8063D500->_0d0 != 12 && lbl_8063D500->_0d0 != 13) {
+-                u16 messages[4] = {0x1AC1, 0x1AC2, 0x1AC3, 0x1AC2};
++                u16 messages[4] = {0x1AC1, 0x1AC2, 0x1AC3, (u16)AFTER_NUMBERS(0x1AC0, 0x1AC2)};
+                 fn_800B0F44(handle, element, messages[lbl_8063D500->_0e4 & 3], lbl_8047C804[0], TRUE);
+             }
+             break;
+@@ -4509,7 +4526,7 @@ void fn_800B2D00(s16 handle, Unk8025402C *element) {
+                                 case 0: fn_80253EB4(handle, element, 2, 0x508D); break;
+                                 case 1: fn_80253EB4(handle, element, 2, 0x508E); break;
+                                 case 2: fn_80253EB4(handle, element, 2, 0x508F); break;
+-                                case 3: fn_80253EB4(handle, element, 2, 0x508E); break;
++                                case 3: fn_80253EB4(handle, element, 2, AFTER_NUMBERS(0x5090, 0x508E)); break;
+                             }
+                             break;
+                         }
+@@ -6686,8 +6703,8 @@ void fn_800B8484() {
+ void fn_800B84F8() {
+     u16 row;
+     if (lbl_8063D500->_0f0 != -1) {
+-        lbl_8063D500->_0ec = lbl_8040F490[lbl_8063D500->_0e4 & 1][lbl_8063D500->_0f0];
+-        row = lbl_8040F4E0[lbl_8063D500->_0e4 & 1][lbl_8063D500->_0f0];
++        lbl_8063D500->_0ec = KEY_MASK(lbl_8063D500->_0e4, lbl_8063D500->_0f0);
++        row = KEY_ROW(lbl_8063D500->_0e4, lbl_8063D500->_0f0);
+     } else {
+         lbl_8063D500->_177_7 = lbl_8063D500->_0f4 == 0;
+         lbl_8063D500->_177_6 = lbl_8063D500->_176 == 0;
+@@ -6724,7 +6741,7 @@ void fn_800B84F8() {
+ // TODO Sets the text of an element to a character of the selected key.
+ void fn_800B86D4(s16 handle, Unk8025402C *element, u16 arg2) {
+     if (lbl_8063D500->_0f0 != -1) {
+-        lbl_8047CB4C[arg2][0] = lbl_8040F580[lbl_8063D500->_0e4 & 1][lbl_8063D500->_0f0][arg2];
++        lbl_8047CB4C[arg2][0] = KEY_CHARACTER(lbl_8063D500->_0e4, lbl_8063D500->_0f0, arg2);
+     } else {
+         lbl_8047CB4C[arg2][0] = lbl_8040F580[1][0][arg2];
+     }
+@@ -7141,14 +7158,14 @@ void fn_800B94C8(s16 handle, Unk802540F8 *element, u16 arg2, u16 arg3) {
+             }
+         } else {
+             for (u16 i = 0; i < 15; i++) {
+-                if (lbl_8063D500->_0d8[0] == lbl_8040F580[lbl_8063D500->_0e4 & 1][arg2][i]) {
++                if (lbl_8063D500->_0d8[0] == KEY_CHARACTER(lbl_8063D500->_0e4, arg2, i)) {
+                     selected = TRUE;
+                     break;
+                 }
+             }
+         }
+     } else {
+-        if (lbl_8063D500->_0d8[0] == lbl_8040F580[lbl_8063D500->_0e4 & 1][arg2][arg3]) {
++        if (lbl_8063D500->_0d8[0] == KEY_CHARACTER(lbl_8063D500->_0e4, arg2, arg3)) {
+             selected = TRUE;
+         }
+     }
+diff --git a/src/.unsorted/80249D38.cpp b/src/.unsorted/80249D38.cpp
+index 0e616445..a5d12358 100644
+--- a/src/.unsorted/80249D38.cpp
++++ b/src/.unsorted/80249D38.cpp
+@@ -1265,6 +1265,9 @@ void Unk80249D38::fn_8024D270(Unk8015AAF0 *track, u16 glyph) {
+             }
+         }
+         _00[_08]->flush();
++#ifdef PBR_PC
++        GXLoadTexObj(_00[_08]->getTexObj(), GX_TEXMAP0); // the renderer takes new pixels only with this; the letter was that of the text before for a moment
++#endif
+     }
+ #ifdef PBR_PC
+     }

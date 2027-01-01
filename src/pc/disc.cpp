@@ -31,6 +31,14 @@ void open() {
     sNames[key(f.path().lexically_relative(root).generic_string())] = (int)sFiles.size();
     sFiles.push_back({f.path(), (unsigned)f.file_size()});
   }
+  // what tools/japanese.py made out of the Japanese disc lies beside its files
+  const fs::path made = fs::absolute(root, e).lexically_normal() / ".." / "japanese";
+  for (fs::directory_iterator i(made.lexically_normal(), e), end; !e && i != end; i.increment(e)) {
+    const auto [at, fresh] = sNames.try_emplace(key(i->path().filename().string()), (int)sFiles.size());
+    const File file{i->path(), (unsigned)i->file_size()};
+    if (fresh) sFiles.push_back(file); else sFiles[at->second] = file;
+  }
+  e.clear();
   printf("[disc] %zu files\n", sFiles.size());
   for (const auto& mod : mods_roots()) {
     int replaced = 0, added = 0;
@@ -44,7 +52,7 @@ void open() {
     printf("[mods] %s: %d files replaced, %d added\n", mod.parent_path().filename().string().c_str(), replaced, added);
     e.clear();
   }
-  if (!sNames.count("title_bg_e.fsys") && !sNames.count("title_bg.fsys")) fprintf(stderr, "[disc] These are not the files of the European (RPBP01) or American version (RPBE01)\n");
+  if (!sNames.count("title_bg_e.fsys") && !sNames.count("title_bg.fsys")) fprintf(stderr, "[disc] These are not the files of the European (RPBP01), American (RPBE01) or Japanese version (RPBJ01). The Japanese one needs the folder 'japanese' beside 'files', which tools/build.sh makes\n");
 }
 }
 int pc_american_disc() { open(); static const bool american = !sNames.count("title_bg_e.fsys") && sNames.count("title_bg.fsys"); return american; }
