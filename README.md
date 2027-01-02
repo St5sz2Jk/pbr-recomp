@@ -87,14 +87,18 @@ Put the folder of a mod into `mods`, switch it on in the menu (F1, page Mods), a
 
     mods/My mod/mod.ini          name, author, version, description (each "name = text"; the file is optional)
     mods/My mod/files/...        the same layout as the files of the disc
+    mods/My mod/textures/...     pictures in place of those of the game
 
 A file in `files` is used in place of the disc's file with the same path. With a Japanese disc, those in a folder `files-japanese` beside it come first. If two mods change the same file, the lower one in the list wins.
+
+The pictures in `textures` are `.dds` or `.png` files with the names of Dolphin's texture packs (`tex1_64x64_…`), and may be larger than the original. Start the game with `DUMP_TEXTURES=1` to save every picture it uses, with its name, in `cache/texture_dumps`.
 
 A mod may also contain program code, in `mods/My mod/code/linux-x86_64.so` and `windows-x86_64.dll`. The menu says so for each mod that does. Such code can do whatever a program can, so only switch on mods from people you trust. How to write one is in `docs/mods.md`.
 
 **Mods to try**
 - [Team editor](https://github.com/St5sz2Jk/pbr-recomp-team-editor): your own teams in your Battle Passes or the Rental Passes, with a page in the menu for Pokémon, forms, moves, abilities, items, natures, IVs and EVs. It also edits the Pokémon in the boxes of your save.
 - [Newer models](https://github.com/St5sz2Jk/pbr-recomp-newer-models): the Pokémon of the game with the models and motions of Pokémon Ultra Sun. A program makes this mod on your computer, from your own copies of both games; how to do that is explained there.
+- [HD textures](https://github.com/St5sz2Jk/pbr-recomp-hd-textures): arenas, trainers, menus and attacks with textures four times as large. A program makes this mod on your computer, from your own disc.
 
 **In the works:** a mod that adds the newer Pokémon, from the fifth generation on.
 

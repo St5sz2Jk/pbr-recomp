@@ -81,8 +81,9 @@ void mods_page(float height) {
       ImGui::BeginDisabled(i + 1 == (int)list.size()); if (ImGui::ArrowButton("down", ImGuiDir_Down)) { from = i; to = i + 1; } ImGui::EndDisabled();
       std::string line = m.version.empty() ? "" : "Version " + m.version;
       if (!m.author.empty()) line += (line.empty() ? "By " : " by ") + m.author;
-      line += (line.empty() ? "" : ". ") + (m.files ? std::to_string(m.files) + (m.files == 1 ? " file" : " files") : m.code ? std::string() : std::string("No \"files\" folder: this mod changes nothing"));
-      if (m.code) line += std::string(m.files ? ", " : "") + (line.empty() || line.ends_with(". ") ? "Contains program code" : "contains program code");
+      line += (line.empty() ? "" : ". ") + (m.files ? std::to_string(m.files) + (m.files == 1 ? " file" : " files") : m.code || m.textures ? std::string() : std::string("No \"files\" folder: this mod changes nothing"));
+      if (m.textures) line += (m.files ? ", " : "") + std::to_string(m.textures) + (m.textures == 1 ? " texture" : " textures");
+      if (m.code) line += std::string(m.files || m.textures ? ", " : "") + (line.empty() || line.ends_with(". ") ? "Contains program code" : "contains program code");
       if (!m.about.empty()) line += ". " + m.about;
       ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); ImGui::TextWrapped("%s", line.c_str()); ImGui::PopStyleColor();
       ImGui::PopID();

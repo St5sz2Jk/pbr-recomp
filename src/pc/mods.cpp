@@ -1,5 +1,5 @@
 // The mods folder. A mod is a folder in it with a folder "files", which has the same layout as the disc: a file in it is used
-// in place of the disc's. Its folder "code" can have a program, see mod_code.cpp.
+// in place of the disc's. Its folder "textures" has pictures in place of the game's, see main.cpp. Its folder "code" can have a program, see mod_code.cpp.
 #include "mods.h"
 #include "mod_code.h"
 #include "platform.h"
@@ -54,6 +54,7 @@ void mods_look() {
       if (key.ends_with("name")) m.name = value; else if (key == "author") m.author = value; else if (key == "version") m.version = value; else if (key == "description") m.about = value;
     }
     for (fs::recursive_directory_iterator f(i->path() / "files", no), last; !no && f != last; f.increment(no)) { std::error_code x; m.files += f->is_regular_file(x); }
+    no.clear(); for (fs::recursive_directory_iterator f(i->path() / "textures", no), last; !no && f != last; f.increment(no)) { std::error_code x; m.textures += f->is_regular_file(x); }
     m.code = mod_has_code(m.folder);
     m.was_on = std::find(sStarted.begin(), sStarted.end(), m.folder) != sStarted.end();
     found.push_back(m);

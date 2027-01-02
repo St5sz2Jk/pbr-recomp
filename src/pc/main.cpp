@@ -2,6 +2,7 @@
 #include "low_memory.h"
 #include "menu.h"
 #include "mod_code.h"
+#include "mods.h"
 #include "input.h"
 #include "platform.h"
 #include "settings.h"
@@ -12,6 +13,7 @@
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
+#include <aurora/texture.hpp>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_filesystem.h>
 #include <chrono>
@@ -167,10 +169,17 @@ static void run() {
   c.userPath = "./user"; c.cachePath = "./cache";
   c.desiredBackend = BACKEND_VULKAN; c.vsync = settings_vsync(); c.startFullscreen = settings().fullscreen; c.msaa = settings().antialiasing; c.maxTextureAnisotropy = settings().sharp_textures; c.windowWidth = 1280; c.windowHeight = 960;
   c.windowPosX = c.windowPosY = -1; // the system chooses; at 0, 0 Windows puts the title bar above the screen
+  c.allowTextureDumps = getenv("DUMP_TEXTURES") != nullptr; // every picture the game draws with goes to cache/texture_dumps
   c.logCallback = &log_cb; c.logLevel = LOG_INFO; c.mem1Size = 24 << 20; c.mem2Size = 64 << 20;
   if (sShot) { c.surface.type = AURORA_SURFACE_HEADLESS; c.surface.width = 640 * settings_scale(); c.surface.height = 480 * settings_scale(); }
   else c.imGuiInitCallback = &menu_init;
   aurora_initialize(argc, argv, &c);
+  { // the folder "textures" of a mod: pictures named as in Dolphin's packs, used in place of the game's. The later mod wins, as with files
+    int order = 0;
+    std::error_code none;
+    for (const auto& files : mods_roots())
+      if (const auto folder = files.parent_path() / "textures"; std::filesystem::is_directory(folder, none)) aurora::texture::load_replacement_directory(folder, {.priority = ++order});
+  }
   mod_code_start();
   if (sShot || settings().resolution) VISetFrameBufferScale(settings_scale());
   if (!sShot) VISetWindowTitle("Pok\u00e9mon Battle Revolution PC");

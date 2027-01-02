@@ -2,6 +2,7 @@
 
     mods/My mod/mod.ini          name, author, version, description (each "name = text"; the file is optional)
     mods/My mod/files/...        files in place of those of the disc with the same path
+    mods/My mod/textures/...     pictures in place of those of the game, .dds or .png, named as in Dolphin's texture packs
     mods/My mod/code/...         program code, one file per system: linux-x86_64.so, windows-x86_64.dll, macos-arm64.dylib, ...
 
 Never put files of the game, or changed copies of them, on the internet.

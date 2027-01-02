@@ -44,7 +44,7 @@ void open() {
   std::vector<fs::path> roots;
   for (const auto& mod : mods_roots()) { roots.push_back(mod); if (!sNames.count("mes_name_f.fsys")) roots.push_back(mod.parent_path() / "files-japanese"); }
   for (const auto& mod : roots) {
-    if (!fs::is_directory(mod, e)) { e.clear(); if (mod.filename() == "files-japanese") continue; }
+    if (!fs::is_directory(mod, e)) { e.clear(); if (mod.filename() == "files-japanese" || fs::is_directory(mod.parent_path() / "textures", e)) { e.clear(); continue; } }
     int replaced = 0, added = 0;
     for (fs::recursive_directory_iterator i(mod, e), end; !e && i != end; i.increment(e)) {
       std::error_code no;
