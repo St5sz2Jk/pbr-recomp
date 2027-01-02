@@ -3,7 +3,7 @@
 - `patches/decomp`: our changes to the decomp, as commits on top of the pinned version (`work/decomp`, branch `pc`)
 - `patches/aurora`: changes to Aurora
 - `src/game`: port code that uses the game's headers; `src/pc`: port code that uses Aurora and the system
-- `resources`: the font of the menu and of sharp text, and the shaders to prepare at the start (settings of the graphics chip, no game data). `tools/collect-shaders.py` adds those of new runs
+- `resources`: the icon (`icon.svg` is the original, `icon.bmp` and `tools/windows.ico` are made from it), the font of the menu and of sharp text, and the shaders to prepare at the start (settings of the graphics chip, no game data). `tools/collect-shaders.py` adds those of new runs
 - `tools`, `tests`, `docs`
 - `disc`, `mods`, `work` (checkouts, builds, saves, pictures): never in git
 

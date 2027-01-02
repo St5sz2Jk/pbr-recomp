@@ -165,6 +165,10 @@ static void run() {
   sShot = getenv("SHOT") != nullptr;
   AuroraConfig c{};
   static const std::string resources = std::string(SDL_GetBasePath()) + "resources";
+  // the picture of the window; it has to stay in memory until the window is there
+  static SDL_Surface* icon = nullptr;
+  if (SDL_Surface* file = SDL_LoadBMP((resources + "/icon.bmp").c_str())) { icon = SDL_ConvertSurface(file, SDL_PIXELFORMAT_RGBA32); SDL_DestroySurface(file); }
+  if (icon && icon->pitch == icon->w * 4) { c.iconRGBA8 = icon->pixels; c.iconWidth = icon->w; c.iconHeight = icon->h; }
   c.appName = "pbr-recomp"; c.resourcesPath = resources.c_str(); // the list of shaders to prepare, see tools/collect-shaders.py
   c.userPath = "./user"; c.cachePath = "./cache";
   c.desiredBackend = BACKEND_VULKAN; c.vsync = settings_vsync(); c.startFullscreen = settings().fullscreen; c.msaa = settings().antialiasing; c.maxTextureAnisotropy = settings().sharp_textures; c.windowWidth = 1280; c.windowHeight = 960;
